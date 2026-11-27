@@ -312,6 +312,27 @@ private static Action Chunk(DataMILP data, EBST[,] ebsts, int taskId, int remain
             //TODO понять как  здесь реализовать
         }
     }
+    private static (double, double) FindMinCost(DataMILP data, double E = 1, int iterations = 25)
+    {
+        int id = 1;
+        (double T, double SUM_F) = FindCost(data, 0);
+        while(id < iterations && T >= E)
+        {
+            (T, SUM_F) = FindCost(data, SUM_F);
+            id++;
+            Console.WriteLine($"T: {T}");
+        }
+        return (T, SUM_F);
+    }
+    private static (double, double) FindCost(DataMILP data, double SUM_F_old)
+    {
+        double T = 0;
+        double SUM_F = 0;
+        //TODO
+        T = Math.Abs(SUM_F_old - SUM_F);
+        SUM_F_old = SUM_F;
+        return (T, SUM_F);
+    }
     /// <summary>
     /// НАХОЖДЕНИЕ ОПТИМАЛЬНЫХ ОЦЕНОК НА ТЕПЛООБМЕН ПАРЫ ПОТОКОВ
     /// </summary>
