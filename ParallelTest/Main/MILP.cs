@@ -6,33 +6,6 @@ using static ConfigEBST;
 
 internal static class MILP
 {
-    public static double RunParallel2(DataMILP data)
-    {
-        int countTasks = 100;
-        Task[] tasks = new Task[countTasks];
-        int hotCount = data.GetHotLength();
-        int coldCount = data.GetColdLength();
-        int totalIterations = hotCount * coldCount;
-
-        int sizePerTask = totalIterations / countTasks;
-        int remainder = totalIterations % countTasks;
-
-        EBST[,] ebsts = new EBST[hotCount, coldCount];
-        
-        for (int idTask = 0; idTask < countTasks; idTask++)
-        {
-            tasks[idTask] = new Task(Chunk(data, ebsts, idTask, remainder, sizePerTask));
-            tasks[idTask].Start();
-        }
-
-
-        Task.WaitAll(tasks);
-        double summCost = 0;
-        /*for (int x = 0; x < ebsts.GetLength(0); x++)
-            for (int y = 0; y < ebsts.GetLength(1); y++)
-                summCost += ebsts[x, y].GetSummCost();*/
-        return summCost;
-    }
 private static Action Chunk(DataMILP data, EBST[,] ebsts, int taskId, int remainder, int sizePerTask)
 {
     int maxHotStage = data.HotStreams[0].Stages.Length;
@@ -93,7 +66,7 @@ private static Action Chunk(DataMILP data, EBST[,] ebsts, int taskId, int remain
             }
         };
     }
-    public static double RunParallel1(DataMILP data)
+    public static double RunParallel(DataMILP data)
     {
         int hotCount = data.HotStreams.Length;
         int coldCount = data.ColdStreams.Length;
@@ -152,7 +125,7 @@ private static Action Chunk(DataMILP data, EBST[,] ebsts, int taskId, int remain
     
         return totalCost;
     }
-    public static double RunNew(DataMILP data)
+    public static double RunHen(DataMILP data)
     {
         int hotCount = data.HotStreams.Length;
         int coldCount = data.ColdStreams.Length;
@@ -192,16 +165,16 @@ private static Action Chunk(DataMILP data, EBST[,] ebsts, int taskId, int remain
 
         return totalCost;
     }
-    public static double RunParallelNew(DataMILP data)
+    public static double RunParallelHen(DataMILP data)
     {
         int hotCount = data.HotStreams.Length;
         int coldCount = data.ColdStreams.Length;
         int totalPairs = hotCount * coldCount;
-    
+
         object lockObj = new object();
         double totalCost = 0;
         //Environment.ProcessorCount
-    
+
         // Параллельный цикл по парам потоков (HotStream x ColdStream)
         Parallel.For(0, totalPairs,
             () => 0.0, // Инициализация локальной суммы для каждого потока CPU
@@ -210,15 +183,15 @@ private static Action Chunk(DataMILP data, EBST[,] ebsts, int taskId, int remain
                 // Декодируем плоский индекс обратно в ID потоков
                 int hStreamId = pairId / coldCount;
                 int cStreamId = pairId % coldCount;
-    
+
                 FullEnergyStream hotStream = data.HotStreams[hStreamId];
                 FullEnergyStream coldStream = data.ColdStreams[cStreamId];
-    
+
                 int hStagesLen = hotStream.Stages.Length;
                 int hDivsLen = hotStream.Divisions.Length;
                 int cStagesLen = coldStream.Stages.Length;
                 int cDivsLen = coldStream.Divisions.Length;
-    
+
                 // Вложенные циклы по стадиям и делениям выполняются последовательно внутри потока
                 for (int hStageId = 0; hStageId < hStagesLen; hStageId++)
                 {
@@ -234,7 +207,7 @@ private static Action Chunk(DataMILP data, EBST[,] ebsts, int taskId, int remain
                         }
                     }
                 }
-    
+
                 return localSum; // Возвращаем накопленную сумму потока
             },
             localSum =>
@@ -245,9 +218,54 @@ private static Action Chunk(DataMILP data, EBST[,] ebsts, int taskId, int remain
                     totalCost += localSum;
                 }
             });
-    
+
         return totalCost;
     }
+    public static EBST[,] RunParallelNew(DataMILP data)
+    {
+        int hotStreamCount = data.HotStreams.Length;
+        int coldStreamCount = data.ColdStreams.Length;
+
+        int hotCount = data.GetHotLength();
+        int coldCount = data.GetColdLength();
+        EBST[,] ebsts = new EBST[hotCount, coldCount];
+        int totalPairs = hotStreamCount * coldStreamCount;
+
+        Parallel.For(0, totalPairs, pairId =>
+        {
+            int hStreamId = pairId / coldStreamCount;
+            int cStreamId = pairId % coldStreamCount;
+
+            FullEnergyStream hotStream = data.HotStreams[hStreamId];
+            FullEnergyStream coldStream = data.ColdStreams[cStreamId];
+
+            int hStagesLen = hotStream.Stages.Length;
+            int hDivsLen = hotStream.Divisions.Length;
+            int cStagesLen = coldStream.Stages.Length;
+            int cDivsLen = coldStream.Divisions.Length;
+
+
+            for (int hStageId = 0; hStageId < hStagesLen; hStageId++)
+            {
+                for (int hDivId = 0; hDivId < hDivsLen; hDivId++)
+                {
+                    for (int cStageId = 0; cStageId < cStagesLen; cStageId++)
+                    {
+                        for (int cDivId = 0; cDivId < cDivsLen; cDivId++)
+                        {
+                            Point point = new(hStreamId, hStageId, hDivId, cStreamId, cStageId, cDivId);
+                            int hotId = 0;//TODO индексы проставить
+                            int coldId = 0;//TODO индексы проставить
+                            ebsts[hotId, coldId] = CalculateOptimalHeatTransferEbst(data, point);
+                        }
+                    }
+                }
+            }
+        });
+
+        return ebsts;
+    }
+
     /// <summary>
     /// РЕШЕНИЕ ЗАДАЧИ Mixed-Integer Linear Programming
     /// </summary>
@@ -299,15 +317,15 @@ private static Action Chunk(DataMILP data, EBST[,] ebsts, int taskId, int remain
     /// Построение матрицы квадратного вида
     /// </summary>
     /// <param name="data">Входящие данные</param>
-    private static void BuildSquareMatrix(DataMILP data)
+    private static void BuildSquareMatrix(double[,] matrix)
     {
-        int hotCount = data.GetHotLength();
-        int coldCount = data.GetColdLength();
-        if (hotCount < coldCount)
+        int weight = matrix.GetLength(0);
+        int height = matrix.GetLength(1);
+        if (weight < height)
         {
             //TODO понять как здесь реализовать
         }
-        else if (hotCount > coldCount)
+        else if (weight > height)
         {
             //TODO понять как  здесь реализовать
         }
@@ -392,6 +410,36 @@ private static Action Chunk(DataMILP data, EBST[,] ebsts, int taskId, int remain
         HenOptimization.OptimResult result = henOptimization.HEN_optim_EBST(heatLoadRecuperator);
         return result.SumEbst;
     }
+    private static EBST CalculateOptimalHeatTransferEbst(DataMILP data, Point p)
+    {
+        StageInDivision hotPoint = data.HotStreams[p.HotStream].Divisions[p.HotDivision].Stages[p.HotStage];
+        StageInDivision coldPoint = data.ColdStreams[p.ColdStream].Divisions[p.ColdDivision].Stages[p.ColdStage];
+        double heatLoadRecuperator = Math.Min(hotPoint.HeatLoad, coldPoint.HeatLoad);
+        double subColdT = GetSubTemperature(coldPoint, heatLoadRecuperator, true);
+        double subHotT = GetSubTemperature(hotPoint, heatLoadRecuperator, false);
+
+        double deltaT1 = subHotT - coldPoint.TemperatureIn;
+        double deltaT2 = hotPoint.TemperatureIn - subColdT;
+        if (deltaT2 > deltaT1)
+        {
+            subHotT = data.Ebst.MinDeltaT + coldPoint.TemperatureIn;
+            heatLoadRecuperator = hotPoint.HeatCapacity * (hotPoint.TemperatureIn - subHotT);
+            /*subColdT = GetSubTemperature(coldPoint, heatLoadRecuperator, true);*/
+        }
+        else
+        {
+            subColdT = hotPoint.TemperatureIn - data.Ebst.MinDeltaT;
+            heatLoadRecuperator = coldPoint.HeatCapacity * (subColdT - coldPoint.TemperatureIn);
+            /*subHotT = GetSubTemperature(hotPoint, heatLoadRecuperator, false);*/
+        }
+
+        EBST ebst = new(data.Ebst);
+        HenOptimizationData dataOptimization = new HenOptimizationData(ebst, data, hotPoint, coldPoint);
+        HenOptimization henOptimization = new HenOptimization(dataOptimization);
+        HenOptimization.OptimResult result = henOptimization.HEN_optim_EBST(heatLoadRecuperator);
+        return ebst;
+    }
+
     private static void EBST5(StageInDivision coldPoint, EBST ebst, StageInDivision hotPoint)
     {
         ebst.CalculateRecuperator(coldPoint.TemperatureOut, hotPoint.TemperatureOut, coldPoint, hotPoint, coldPoint.HeatLoad);

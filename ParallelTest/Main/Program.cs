@@ -37,13 +37,13 @@ internal static class Program
         /*Message.Normal(MILP.RunNew(data).ToString(CultureInfo.InvariantCulture));*/
         /*Message.Normal(MILP.RunParallelNew(data).ToString(CultureInfo.InvariantCulture));*/
         /*Message.Normal(MILP.Run(data).ToString(CultureInfo.InvariantCulture));*/
-        /*Message.Normal(MILP.RunParallel1(data).ToString(CultureInfo.InvariantCulture));*/
+        /*Message.Normal(MILP.RunParallel(data).ToString(CultureInfo.InvariantCulture));*/
         Tests.CompareTestTimes(RunNew, RunParallelNew, 1);
         return;
 
         void Mono() => MILP.Run(data);
 
-        void RunNew() => MILP.RunNew(data);
-        void RunParallelNew() => MILP.RunParallelNew(data);
+        void RunNew() => MILP.RunHen(data);
+        void RunParallelNew() => MILP.RunParallelHen(data);
     }
 }
