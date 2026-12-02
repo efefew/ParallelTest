@@ -34,11 +34,11 @@ internal static class Program
         ExternalUtility[] coldExternalUtilities = [new("Cold", 303, 315, 1, 10)];
 
         DataMILP data = new (ebst, hotStreams, coldStreams, hotExternalUtilities, coldExternalUtilities);
-        /*Message.Normal(MILP.RunNew(data).ToString(CultureInfo.InvariantCulture));*/
+        Message.Normal(MILP.RunParallelNew(data).ToString(CultureInfo.InvariantCulture));
         /*Message.Normal(MILP.RunParallelNew(data).ToString(CultureInfo.InvariantCulture));*/
         /*Message.Normal(MILP.Run(data).ToString(CultureInfo.InvariantCulture));*/
         /*Message.Normal(MILP.RunParallel(data).ToString(CultureInfo.InvariantCulture));*/
-        Tests.CompareTestTimes(RunNew, RunParallelNew, 1);
+        //Tests.CompareTestTimes(RunNew, RunParallelNew, 1);
         return;
 
         void Mono() => MILP.Run(data);
