@@ -3,7 +3,7 @@ using static ConfigEBST;
 
 internal static partial class MILP
 {
-    public static double RunParallel(DataMILP data)
+    public static double RunParallelCPU(DataMILP data)
     {
         int hotCount = data.HotStreams.Length;
         int coldCount = data.ColdStreams.Length;
@@ -102,7 +102,7 @@ internal static partial class MILP
 
         return totalCost;
     }
-    public static double RunParallelHen(DataMILP data)
+    public static double RunParallelHenCPU(DataMILP data)
     {
         int hotCount = data.HotStreams.Length;
         int coldCount = data.ColdStreams.Length;
@@ -158,7 +158,7 @@ internal static partial class MILP
 
         return totalCost;
     }
-    public static double RunParallelNew(DataMILP data)
+    public static double RunParallelFullNotReady(DataMILP data)
     {
         int hotCount = data.GetHotLength();
         int coldCount = data.GetColdLength();
