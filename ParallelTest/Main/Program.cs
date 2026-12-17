@@ -43,7 +43,13 @@ internal static partial class Program
         int outputCount = targets[0].Length;
 
         double[][] normInputs = loadedInScaler.Transform(inputs);
-        double[][] normPreds = loadedModel.PredictBatch(normInputs);
+        double[][] normPreds;
+        using (ConsoleProgressBar predictProgress = new ConsoleProgressBar("Расчёт прогнозов"))
+        {
+            normPreds = loadedModel.PredictBatch(
+                normInputs,
+                onProgress: (current, total) => predictProgress.Report(current, total, showEta: true));
+        }
 
         double[] sumAbsError = new double[outputCount];
         double[] sumSqError = new double[outputCount];

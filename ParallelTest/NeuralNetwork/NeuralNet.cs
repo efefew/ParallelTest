@@ -40,7 +40,7 @@ namespace NeuralNetwork
             return current;
         }
 
-        public double[][] PredictBatch(double[][] inputs)
+        public double[][] PredictBatch(double[][] inputs, Action<int, int> onProgress = null)
         {
             if (inputs == null)
                 throw new ArgumentNullException(nameof(inputs));
@@ -48,9 +48,12 @@ namespace NeuralNetwork
             double[][] outputs = new double[inputs.Length][];
             if (_useParallel && inputs.Length > 1)
             {
+                int completed = 0;
                 Parallel.For(0, inputs.Length, i =>
                 {
                     outputs[i] = Predict(inputs[i]);
+                    int current = System.Threading.Interlocked.Increment(ref completed);
+                    onProgress?.Invoke(current, inputs.Length);
                 });
             }
             else
@@ -58,6 +61,7 @@ namespace NeuralNetwork
                 for (int i = 0; i < inputs.Length; i++)
                 {
                     outputs[i] = Predict(inputs[i]);
+                    onProgress?.Invoke(i + 1, inputs.Length);
                 }
             }
             return outputs;
