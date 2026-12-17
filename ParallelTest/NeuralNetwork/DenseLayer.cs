@@ -62,6 +62,11 @@ namespace NeuralNetwork
             }
         }
 
+        public double[] Forward(double[] inputs, bool useParallel = true)
+        {
+            return Forward(inputs, out _, useParallel);
+        }
+
         public double[] Forward(double[] inputs, out double[] preActivations, bool useParallel = true)
         {
             if (inputs == null || inputs.Length != InputSize)
@@ -101,7 +106,28 @@ namespace NeuralNetwork
             return outputs;
         }
 
-        public double[] BackwardAndAccumulate(double[] outputGradients, double[] lastInputs, double[] lastPreActivations)
+        public void ForwardWithCache(double[] inputs, double[] preActivations, double[] outputs)
+        {
+            if (inputs == null || inputs.Length != InputSize)
+                throw new ArgumentException($"Expected input length {InputSize}.", nameof(inputs));
+
+            for (int i = 0; i < OutputSize; i++)
+            {
+                double sum = Biases[i];
+                for (int j = 0; j < InputSize; j++)
+                {
+                    sum += Weights[i, j] * inputs[j];
+                }
+                preActivations[i] = sum;
+                outputs[i] = Activations.Activate(sum, Activation);
+            }
+        }
+
+        public double[] BackwardAndAccumulate(
+            double[] lastInputs,
+            double[] lastPreActivations,
+            double[] outputGradients,
+            object syncLock = null)
         {
             if (outputGradients == null || outputGradients.Length != OutputSize)
                 throw new ArgumentException($"Expected gradient length {OutputSize}.", nameof(outputGradients));
@@ -122,7 +148,8 @@ namespace NeuralNetwork
                 }
             }
 
-            lock (_gradLock)
+            object lockTarget = syncLock ?? _gradLock;
+            lock (lockTarget)
             {
                 for (int i = 0; i < OutputSize; i++)
                 {

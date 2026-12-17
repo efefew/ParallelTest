@@ -1,0 +1,167 @@
+using System;
+using System.Globalization;
+using Excel;
+using NeuralNetwork;
+
+internal static partial class Program
+{
+    public static void Main()
+    {
+        RunNeuralNetwork();
+        //RunMILP();
+    }
+
+    public static void RunNeuralNetwork()
+    {
+        string filePath = "results.csv";
+        DatasetLoadResult allData;
+
+        using (ConsoleProgressBar loadProgress = new ConsoleProgressBar("Чтение датасета"))
+        {
+            allData = ExcelDataLoader.LoadFromCsv(
+                filePath: filePath,
+                inputColumnsCount: 17,
+                outputColumnsCount: 3,
+                onProgress: (cur, tot) => loadProgress.Report(cur, tot));
+        }
+
+        var (trainData, testData) = allData.ShuffleAndSplit(testRatio: 0.2, seed: 42);
+        Console.WriteLine($"Загружено примеров: всего={allData.SampleCount}, train={trainData.SampleCount}, test={testData.SampleCount}");
+
+        string modelName = "hen_surrogate_model";
+        Train(trainData.Inputs, trainData.Targets, modelName);
+        Test(testData.Inputs, testData.Targets, modelName);
+    }
+
+    private static void Test(double[][] inputs, double[][] targets, string modelName)
+    {
+        NeuralNet loadedModel = NeuralNet.Load($"{modelName}.nn");
+        DataScaler loadedInScaler = DataScaler.Load($"input_{modelName}.bin");
+        DataScaler loadedOutScaler = DataScaler.Load($"target_{modelName}.bin");
+
+        int sampleCount = inputs.Length;
+        int outputCount = targets[0].Length;
+
+        double[][] normInputs = loadedInScaler.Transform(inputs);
+        double[][] normPreds = loadedModel.PredictBatch(normInputs);
+
+        double[] sumAbsError = new double[outputCount];
+        double[] sumSqError = new double[outputCount];
+        double[] maxAbsError = new double[outputCount];
+        double[] sumRelErrorPct = new double[outputCount];
+        int[] validRelCount = new int[outputCount];
+
+        int previewCount = Math.Min(5, sampleCount);
+        Console.WriteLine($"\n--- Примеры прогнозов (первые {previewCount} из {sampleCount}) ---");
+
+        for (int i = 0; i < sampleCount; i++)
+        {
+            double[] realPred = loadedOutScaler.InverseTransform(normPreds[i]);
+            double[] actual = targets[i];
+
+            for (int j = 0; j < outputCount; j++)
+            {
+                double diff = realPred[j] - actual[j];
+                double absErr = Math.Abs(diff);
+
+                sumAbsError[j] += absErr;
+                sumSqError[j] += diff * diff;
+                if (absErr > maxAbsError[j])
+                    maxAbsError[j] = absErr;
+
+                if (Math.Abs(actual[j]) > 1e-9)
+                {
+                    sumRelErrorPct[j] += (absErr / Math.Abs(actual[j])) * 100.0;
+                    validRelCount[j]++;
+                }
+            }
+
+            if (i < previewCount)
+            {
+                Console.WriteLine($"[{i}] Прогноз: [{FormatVector(realPred)}] | Эталон: [{FormatVector(actual)}]");
+            }
+        }
+
+        Console.WriteLine($"\n--- Итоговые метрики качества на тестовой выборке ({sampleCount} примеров) ---");
+        double totalMse = 0.0;
+        double totalMae = 0.0;
+
+        for (int j = 0; j < outputCount; j++)
+        {
+            double mae = sumAbsError[j] / sampleCount;
+            double rmse = Math.Sqrt(sumSqError[j] / sampleCount);
+            double mape = validRelCount[j] > 0 ? sumRelErrorPct[j] / validRelCount[j] : 0.0;
+
+            totalMse += sumSqError[j] / sampleCount;
+            totalMae += mae;
+
+            Console.WriteLine(
+                $"Выход #{j + 1}: MAE = {mae:F4} | RMSE = {rmse:F4} | MaxErr = {maxAbsError[j]:F4} | MAPE = {mape:F2}%");
+        }
+
+        Console.WriteLine($"Общий средний MAE: {(totalMae / outputCount):F4} | Общий MSE: {(totalMse / outputCount):F4}");
+    }
+
+    private static string FormatVector(double[] values)
+    {
+        string[] parts = new string[values.Length];
+        for (int i = 0; i < values.Length; i++)
+        {
+            parts[i] = values[i].ToString("F3", CultureInfo.InvariantCulture);
+        }
+        return string.Join(", ", parts);
+    }
+
+    private static void Train(double[][] inputs, double[][] targets, string modelName)
+    {
+        int countInput = inputs[0].Length;
+        int countOutput = targets[0].Length;
+
+        DataScaler inputScaler = new DataScaler(featureCount: countInput, ScalingMode.MinMaxMinusOneToOne);
+        DataScaler targetScaler = new DataScaler(featureCount: countOutput, ScalingMode.MinMaxZeroToOne);
+
+        double[][] scaledInputs = inputScaler.FitTransform(inputs);
+        double[][] scaledTargets = targetScaler.FitTransform(targets);
+
+        inputScaler.Save($"input_{modelName}.bin");
+        targetScaler.Save($"target_{modelName}.bin");
+
+        NeuralNet model = new ModelBuilder(inputSize: countInput)
+            .WithSeed(42)
+            .WithParallelExecution(true)
+            .AddMishLayer(64)
+            .AddSwishLayer(64)
+            .AddSwishLayer(32)
+            .AddLinearOutput(countOutput)
+            .Build();
+
+        ModelCheckpoint checkpoint = new ModelCheckpoint(model, modelName);
+
+        int totalEpochs = 40;
+        int batchSize = 2048;
+        double learningRate = 0.05;
+
+        using (ConsoleProgressBar trainProgress = new ConsoleProgressBar("Обучение модели"))
+        {
+            model.Fit(
+                inputs: scaledInputs,
+                targets: scaledTargets,
+                epochs: totalEpochs,
+                learningRate: learningRate,
+                batchSize: batchSize,
+                onBatchEnd: (epoch, epochs, batch, totalBatches, batchLoss) =>
+                {
+                    trainProgress.ReportTrainingStep(epoch, epochs, batch, totalBatches, batchLoss, checkpoint.BestLoss);
+                },
+                onEpochEnd: (epoch, loss) =>
+                {
+                    checkpoint.OnEpochEnd(epoch, loss);
+                },
+                shuffleEachEpoch: true,
+                seed: 42,
+                minLearningRate: 0.002);
+        }
+
+        Console.WriteLine($"Чекпоинт: лучшая модель сохранена на эпохе {checkpoint.BestEpoch} (Best Loss = {checkpoint.BestLoss:F6}, сохранений: {checkpoint.SaveCount}).");
+    }
+}
