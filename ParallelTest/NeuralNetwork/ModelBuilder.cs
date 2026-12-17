@@ -9,10 +9,11 @@ namespace NeuralNetwork
         private readonly List<(int Units, ActivationType Activation)> _layerConfigs = new List<(int, ActivationType)>();
         private int _seed = 42;
         private bool _enableParallel = true;
+
         /// <summary>
-        /// Модель
+        /// Инициализирует построитель нейросети.
         /// </summary>
-        /// <param name="inputSize">Количество входных нейронов</param>
+        /// <param name="inputSize">Количество входных нейронов.</param>
         /// <exception cref="ArgumentOutOfRangeException"></exception>
         public ModelBuilder(int inputSize)
         {
@@ -27,11 +28,12 @@ namespace NeuralNetwork
             _seed = seed;
             return this;
         }
+
         /// <summary>
-        /// Добавить ассинхроность
+        /// Включает или отключает параллельные вычисления.
         /// </summary>
-        /// <param name="enabled"></param>
-        /// <returns></returns>
+        /// <param name="enabled">Флаг параллельного выполнения.</param>
+        /// <returns>Текущий экземпляр <see cref="ModelBuilder"/>.</returns>
         public ModelBuilder WithParallelExecution(bool enabled = true)
         {
             _enableParallel = enabled;
@@ -76,9 +78,9 @@ namespace NeuralNetwork
         public ModelBuilder AddSigmoidOutput(int units) => AddDense(units, ActivationType.Sigmoid);
 
         /// <summary>
-        /// Собрать модель
+        /// Собирает готовую нейросеть.
         /// </summary>
-        /// <returns></returns>
+        /// <returns>Экземпляр <see cref="NeuralNet"/>.</returns>
         /// <exception cref="InvalidOperationException"></exception>
         public NeuralNet Build()
         {
@@ -86,19 +88,17 @@ namespace NeuralNetwork
                 throw new InvalidOperationException("Cannot build a model with zero layers.");
 
             Random random = new Random(_seed);
-            List<DenseLayer> layers = new List<DenseLayer>(_layerConfigs.Count);
+            DenseLayer[] layers = new DenseLayer[_layerConfigs.Count];
             int currentInputSize = _inputSize;
 
-            foreach (var config in _layerConfigs)
+            for (int i = 0; i < _layerConfigs.Count; i++)
             {
-                layers.Add(new DenseLayer(currentInputSize, config.Units, config.Activation, random));
+                var config = _layerConfigs[i];
+                layers[i] = new DenseLayer(currentInputSize, config.Units, config.Activation, random);
                 currentInputSize = config.Units;
             }
 
-            return new NeuralNet(_inputSize, layers)
-            {
-                EnableParallel = _enableParallel
-            };
+            return new NeuralNet(_inputSize, layers, _enableParallel);
         }
     }
 }
