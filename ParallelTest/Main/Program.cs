@@ -1,7 +1,6 @@
-﻿using System;
-using System.Globalization;
-using Excel;
+﻿using Excel;
 using NeuralNetwork;
+using System.Globalization;
 
 internal static partial class Program
 {
@@ -21,7 +20,7 @@ internal static partial class Program
             allData = ExcelDataLoader.LoadFromCsv(
                 filePath: filePath,
                 inputColumnsCount: 17,
-                outputColumnsCount: 3,
+                outputColumnsCount: 2,
                 onProgress: (cur, tot) => loadProgress.Report(cur, tot));
         }
 
@@ -29,7 +28,7 @@ internal static partial class Program
         Console.WriteLine($"Загружено примеров: всего={allData.SampleCount}, train={trainData.SampleCount}, test={testData.SampleCount}");
 
         string modelName = "hen_surrogate_model";
-        //Train(trainData.Inputs, trainData.Targets, modelName);
+        Train(trainData.Inputs, trainData.Targets, modelName);
         Test(testData.Inputs, testData.Targets, modelName);
     }
 
@@ -106,6 +105,30 @@ internal static partial class Program
         }
 
         Console.WriteLine($"Общий средний MAE: {(totalMae / outputCount):F4} | Общий MSE: {(totalMse / outputCount):F4}");
+
+        SaveTest(inputs, targets, normPreds, loadedOutScaler, modelName, ["xArr", "sumArr"]);
+    }
+
+    private static void SaveTest(double[][] inputs, double[][] targets, double[][] normPreds, DataScaler loadedOutScaler, string modelName, string[] outputNames)
+    {
+        double[][] realPreds = new double[normPreds.Length][];
+        for (int i = 0; i < normPreds.Length; i++)
+            realPreds[i] = loadedOutScaler.InverseTransform(normPreds[i]);
+
+        string reportPath = $"{modelName}_test_report.csv";
+        using (ConsoleProgressBar exportProgress = new ConsoleProgressBar("Экспорт отчёта CSV"))
+        {
+            TestReportExporter.ExportToCsv(
+                filePath: reportPath,
+                inputs: inputs,
+                actualTargets: targets,
+                predictedTargets: realPreds,
+                delimiter: ';',
+                outputNames: outputNames,
+                onProgress: (cur, tot) => exportProgress.Report(cur, tot));
+        }
+
+        Console.WriteLine($"Подробный отчёт сохранён в файл: {reportPath}");
     }
 
     private static string FormatVector(double[] values)
@@ -135,17 +158,17 @@ internal static partial class Program
         NeuralNet model = new ModelBuilder(inputSize: countInput)
             .WithSeed(42)
             .WithParallelExecution(true)
-            .AddMishLayer(64)
+            .AddMishLayer(128)
+            .AddSwishLayer(128)
             .AddSwishLayer(64)
-            .AddSwishLayer(32)
             .AddLinearOutput(countOutput)
             .Build();
 
         ModelCheckpoint checkpoint = new ModelCheckpoint(model, modelName);
 
-        int totalEpochs = 40;
-        int batchSize = 2048;
-        double learningRate = 0.05;
+        int totalEpochs = 80;
+        int batchSize = 512;
+        double learningRate = 0.04;
 
         using (ConsoleProgressBar trainProgress = new ConsoleProgressBar("Обучение модели"))
         {
@@ -165,7 +188,7 @@ internal static partial class Program
                 },
                 shuffleEachEpoch: true,
                 seed: 42,
-                minLearningRate: 0.002);
+                minLearningRate: 0.0005);
         }
 
         Console.WriteLine($"Чекпоинт: лучшая модель сохранена на эпохе {checkpoint.BestEpoch} (Best Loss = {checkpoint.BestLoss:F6}, сохранений: {checkpoint.SaveCount}).");

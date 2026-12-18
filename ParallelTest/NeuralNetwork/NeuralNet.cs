@@ -1,19 +1,17 @@
-using System;
-using System.IO;
-using System.Threading.Tasks;
-
 namespace NeuralNetwork
 {
     public sealed class NeuralNet
     {
-        private readonly DenseLayer[] _layers;
+        private readonly ILayer[] _layers;
         private readonly bool _useParallel;
+        private readonly int _baseSeed;
+        private long _optimizerStep;
 
         public int InputSize { get; }
         public int OutputSize => _layers[_layers.Length - 1].OutputSize;
         public int LayerCount => _layers.Length;
 
-        internal NeuralNet(int inputSize, DenseLayer[] layers, bool useParallel = true)
+        internal NeuralNet(int inputSize, ILayer[] layers, bool useParallel = true, int seed = 42)
         {
             if (inputSize <= 0)
                 throw new ArgumentOutOfRangeException(nameof(inputSize));
@@ -23,6 +21,7 @@ namespace NeuralNetwork
             InputSize = inputSize;
             _layers = layers;
             _useParallel = useParallel;
+            _baseSeed = seed;
         }
 
         public double[] Predict(double[] input)
@@ -35,7 +34,7 @@ namespace NeuralNetwork
             double[] current = input;
             for (int i = 0; i < _layers.Length; i++)
             {
-                current = _layers[i].Forward(current, _useParallel);
+                current = _layers[i].Forward(current, _useParallel, isTraining: false);
             }
             return current;
         }
@@ -45,29 +44,50 @@ namespace NeuralNetwork
             if (inputs == null)
                 throw new ArgumentNullException(nameof(inputs));
 
-            double[][] outputs = new double[inputs.Length][];
-            if (_useParallel && inputs.Length > 1)
+            int total = inputs.Length;
+            double[][] outputs = new double[total][];
+
+            if (_useParallel && total > 1)
             {
                 int completed = 0;
-                Parallel.For(0, inputs.Length, i =>
+                Parallel.For(0, total, i =>
                 {
                     outputs[i] = Predict(inputs[i]);
-                    int current = System.Threading.Interlocked.Increment(ref completed);
-                    onProgress?.Invoke(current, inputs.Length);
+
+                    if (onProgress != null)
+                    {
+                        int current = Interlocked.Increment(ref completed);
+                        if ((current & 0x3FF) == 0 || current == total)
+                        {
+                            onProgress(current, total);
+                        }
+                    }
                 });
             }
             else
             {
-                for (int i = 0; i < inputs.Length; i++)
+                for (int i = 0; i < total; i++)
                 {
                     outputs[i] = Predict(inputs[i]);
-                    onProgress?.Invoke(i + 1, inputs.Length);
+                    if (onProgress != null && (((i + 1) & 0x3FF) == 0 || i + 1 == total))
+                    {
+                        onProgress(i + 1, total);
+                    }
                 }
             }
+
             return outputs;
         }
 
-        public double TrainStep(double[][] batchInputs, double[][] batchTargets, double learningRate)
+        public double TrainStep(
+            double[][] batchInputs,
+            double[][] batchTargets,
+            double learningRate,
+            OptimizerType optimizer = OptimizerType.Adam,
+            double beta1 = 0.9,
+            double beta2 = 0.999,
+            double epsilon = 1e-8,
+            double weightDecay = 0.0)
         {
             if (batchInputs == null)
                 throw new ArgumentNullException(nameof(batchInputs));
@@ -80,6 +100,7 @@ namespace NeuralNetwork
             int outSize = OutputSize;
             double totalLoss = 0.0;
             object syncLock = new object();
+            long stepSeedBase = (_optimizerStep + 1) * 1000003L + _baseSeed;
 
             if (_useParallel && batchSize > 1)
             {
@@ -89,7 +110,8 @@ namespace NeuralNetwork
                     () => 0.0,
                     (b, state, localLoss) =>
                     {
-                        localLoss += ComputeSampleGradients(batchInputs[b], batchTargets[b], outSize, syncLock);
+                        Random sampleRng = new Random(unchecked((int)(stepSeedBase + b)));
+                        localLoss += ComputeSampleGradients(batchInputs[b], batchTargets[b], outSize, syncLock, sampleRng);
                         return localLoss;
                     },
                     localLoss =>
@@ -104,19 +126,29 @@ namespace NeuralNetwork
             {
                 for (int b = 0; b < batchSize; b++)
                 {
-                    totalLoss += ComputeSampleGradients(batchInputs[b], batchTargets[b], outSize, syncLock);
+                    Random sampleRng = new Random(unchecked((int)(stepSeedBase + b)));
+                    totalLoss += ComputeSampleGradients(batchInputs[b], batchTargets[b], outSize, syncLock, sampleRng);
                 }
             }
 
+            _optimizerStep++;
             for (int l = 0; l < _layers.Length; l++)
             {
-                _layers[l].ApplyGradients(learningRate, batchSize);
+                _layers[l].ApplyGradients(
+                    learningRate: learningRate,
+                    batchSize: batchSize,
+                    optimizer: optimizer,
+                    timeStep: _optimizerStep,
+                    beta1: beta1,
+                    beta2: beta2,
+                    epsilon: epsilon,
+                    weightDecay: weightDecay);
             }
 
             return totalLoss / (batchSize * outSize);
         }
 
-        private double ComputeSampleGradients(double[] input, double[] target, int outSize, object syncLock)
+        private double ComputeSampleGradients(double[] input, double[] target, int outSize, object syncLock, Random sampleRng)
         {
             if (input.Length != InputSize)
                 throw new ArgumentException($"Expected input size {InputSize}, got {input.Length}.");
@@ -133,7 +165,7 @@ namespace NeuralNetwork
                 layerInputs[l] = current;
                 layerPreActivations[l] = new double[_layers[l].OutputSize];
                 layerOutputs[l] = new double[_layers[l].OutputSize];
-                _layers[l].ForwardWithCache(current, layerPreActivations[l], layerOutputs[l]);
+                _layers[l].ForwardWithCache(current, layerPreActivations[l], layerOutputs[l], isTraining: true, random: sampleRng);
                 current = layerOutputs[l];
             }
 
@@ -159,26 +191,22 @@ namespace NeuralNetwork
             return sampleLoss;
         }
 
-        /// <summary>
-        /// Обучает модель с поддержкой детерминированного перемешивания в начале каждой эпохи
-        /// и опционального косинусного затухания скорости обучения (minLearningRate).
-        /// </summary>
-        /// <param name="minLearningRate">
-        /// Опциональная конечная скорость обучения. Если указана (и меньше learningRate),
-        /// скорость обучения плавно снижается по косинусной кривой от learningRate до minLearningRate.
-        /// Если null — скорость обучения остаётся постоянной.
-        /// </param>
         public void Fit(
             double[][] inputs,
             double[][] targets,
             int epochs,
-            double learningRate = 0.01,
+            double learningRate = 0.002,
             int batchSize = 32,
             Action<int, double> onEpochEnd = null,
             Action<int, int, int, int, double> onBatchEnd = null,
             bool shuffleEachEpoch = true,
             int seed = 42,
-            double? minLearningRate = null)
+            double? minLearningRate = null,
+            OptimizerType optimizer = OptimizerType.Adam,
+            double beta1 = 0.9,
+            double beta2 = 0.999,
+            double epsilon = 1e-8,
+            double weightDecay = 0.0)
         {
             if (inputs == null)
                 throw new ArgumentNullException(nameof(inputs));
@@ -240,7 +268,7 @@ namespace NeuralNetwork
                         batchY[b] = targets[idx];
                     }
 
-                    double batchLoss = TrainStep(batchX, batchY, currentLr);
+                    double batchLoss = TrainStep(batchX, batchY, currentLr, optimizer, beta1, beta2, epsilon, weightDecay);
                     epochLoss += batchLoss * count;
 
                     onBatchEnd?.Invoke(epoch, epochs, batchIndex, totalBatches, batchLoss);
@@ -248,6 +276,15 @@ namespace NeuralNetwork
 
                 epochLoss /= sampleCount;
                 onEpochEnd?.Invoke(epoch, epochLoss);
+            }
+        }
+
+        public void ResetOptimizer()
+        {
+            _optimizerStep = 0;
+            for (int i = 0; i < _layers.Length; i++)
+            {
+                _layers[i].ResetOptimizerState();
             }
         }
 
@@ -274,9 +311,10 @@ namespace NeuralNetwork
             using (BinaryWriter writer = new BinaryWriter(fs))
             {
                 writer.Write("NNET");
-                writer.Write(1);
+                writer.Write(2);
                 writer.Write(InputSize);
                 writer.Write(_useParallel);
+                writer.Write(_baseSeed);
                 writer.Write(_layers.Length);
 
                 for (int i = 0; i < _layers.Length; i++)
@@ -301,20 +339,23 @@ namespace NeuralNetwork
                     throw new InvalidDataException("Invalid neural network file format.");
 
                 int version = reader.ReadInt32();
-                if (version != 1)
+                if (version != 1 && version != 2)
                     throw new InvalidDataException($"Unsupported model file version: {version}.");
 
                 int inputSize = reader.ReadInt32();
                 bool useParallel = reader.ReadBoolean();
+                int baseSeed = version >= 2 ? reader.ReadInt32() : 42;
                 int layerCount = reader.ReadInt32();
 
-                DenseLayer[] layers = new DenseLayer[layerCount];
+                ILayer[] layers = new ILayer[layerCount];
                 for (int i = 0; i < layerCount; i++)
                 {
-                    layers[i] = DenseLayer.ReadFrom(reader);
+                    layers[i] = version >= 2
+                        ? LayerSerializer.ReadFrom(reader)
+                        : DenseLayer.ReadPayload(reader);
                 }
 
-                return new NeuralNet(inputSize, layers, useParallel);
+                return new NeuralNet(inputSize, layers, useParallel, baseSeed);
             }
         }
     }
