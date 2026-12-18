@@ -1,6 +1,3 @@
-using System;
-using System.IO;
-
 namespace NeuralNetwork
 {
     /// <summary>
@@ -17,7 +14,7 @@ namespace NeuralNetwork
         public DropoutLayer(int size, double dropRate)
         {
             if (size <= 0) throw new ArgumentOutOfRangeException(nameof(size));
-            if (dropRate < 0.0 || dropRate >= 1.0)
+            if (dropRate is < 0.0 or >= 1.0)
                 throw new ArgumentOutOfRangeException(nameof(dropRate), "Drop rate must be in [0, 1).");
 
             InputSize = size;
@@ -44,7 +41,7 @@ namespace NeuralNetwork
             double[] preActivations,
             double[] outputs,
             bool isTraining = true,
-            Random random = null)
+            Random? random = null)
         {
             if (!isTraining || DropRate <= 0.0)
             {
@@ -84,7 +81,7 @@ namespace NeuralNetwork
         public void ApplyGradients(
             double learningRate,
             int batchSize,
-            OptimizerType optimizer = OptimizerType.SGD,
+            OptimizerType optimizer = OptimizerType.Sgd,
             long timeStep = 1,
             double beta1 = 0.9,
             double beta2 = 0.999,

@@ -1,6 +1,6 @@
 ﻿namespace OwnSQP
 { 
-    public class SQPOptimizer
+    public class SqpOptimizer
     {
         // Делегаты для целевой функции и ограничений
         public delegate double ObjectiveFunc(double[] x);

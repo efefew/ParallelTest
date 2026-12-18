@@ -1,12 +1,12 @@
-﻿using Accord;
+﻿
 // ReSharper disable InconsistentNaming
 /// <summary>
 /// Элементарный блок системы теплообмена
 /// </summary>
 /// <param name="config"></param>
-public class EBST(ConfigEBST config)
+public class EBST(ConfigEbst config)
 {
-    private ConfigEBST _config = config;
+    private ConfigEbst _config = config;
     public Utility? Heater { get; private set; }
     public Utility? Cooler { get; private set; }
     public Utility? Recuperator { get; private set; }

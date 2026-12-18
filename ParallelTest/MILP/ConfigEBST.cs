@@ -8,7 +8,7 @@
 /// <param name="costExponent">Параметр как var в matlab</param>
 /// <param name="costCoeff">Cтоимостной коэффициент теплобменника($)</param>
 /// <param name="cost">Фиксированная стоимость</param>
-public struct ConfigEBST(double minDeltaT, double cGamma, int years, double costExponent, double costCoeff, double cost)
+public struct ConfigEbst(double minDeltaT, double cGamma, int years, double costExponent, double costCoeff, double cost)
 {
     /// <summary>
     /// Минимально допустимая разность температур

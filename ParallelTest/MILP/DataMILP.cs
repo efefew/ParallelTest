@@ -1,5 +1,5 @@
-﻿public class DataMILP(
-    ConfigEBST ebst,
+﻿public class DataMilp(
+    ConfigEbst ebst,
     FullEnergyStream[] hotStreams,
     FullEnergyStream[] coldStreams,
     ExternalUtility[] hotExternalUtilities,
@@ -7,7 +7,7 @@
 {
     public FullEnergyStream[] HotStreams = hotStreams, ColdStreams = coldStreams;
     public ExternalUtility[] HotExternalUtilities = hotExternalUtilities, ColdExternalUtilities = coldExternalUtilities;
-    public ConfigEBST Ebst = ebst;
+    public ConfigEbst Ebst = ebst;
 
     public int GetHotLength(int id = 0)
     {

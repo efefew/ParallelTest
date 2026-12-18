@@ -15,7 +15,7 @@ internal static partial class Program
         string filePath = "results.csv";
         DatasetLoadResult allData;
 
-        using (ConsoleProgressBar loadProgress = new ConsoleProgressBar("Чтение датасета"))
+        using (ConsoleProgressBar loadProgress = new("Чтение датасета"))
         {
             allData = ExcelDataLoader.LoadFromCsv(
                 filePath: filePath,
@@ -24,7 +24,7 @@ internal static partial class Program
                 onProgress: (cur, tot) => loadProgress.Report(cur, tot));
         }
 
-        var (trainData, testData) = allData.ShuffleAndSplit(testRatio: 0.2, seed: 42);
+        (DatasetLoadResult trainData, DatasetLoadResult testData) = allData.ShuffleAndSplit(testRatio: 0.2, seed: 42);
         Console.WriteLine($"Загружено примеров: всего={allData.SampleCount}, train={trainData.SampleCount}, test={testData.SampleCount}");
 
         string modelName = "hen_surrogate_model";
@@ -50,7 +50,7 @@ internal static partial class Program
     private static double[][] CalculateTests(NeuralNet loadedModel, double[][] normInputs)
     {
         double[][] normPreds;
-        using (ConsoleProgressBar predictProgress = new ConsoleProgressBar("Расчёт прогнозов"))
+        using (ConsoleProgressBar predictProgress = new("Расчёт прогнозов"))
         {
             normPreds = loadedModel.PredictBatch(
                 normInputs,
@@ -126,7 +126,7 @@ internal static partial class Program
             realPreds[i] = loadedOutScaler.InverseTransform(normPreds[i]);
 
         string reportPath = $"{modelName}_test_report.csv";
-        using (ConsoleProgressBar exportProgress = new ConsoleProgressBar("Экспорт отчёта CSV"))
+        using (ConsoleProgressBar exportProgress = new("Экспорт отчёта CSV"))
         {
             TestReportExporter.ExportToCsv(
                 filePath: reportPath,
@@ -166,14 +166,14 @@ internal static partial class Program
             .AddLinearOutput(countOutput)
             .Build();
 
-        ModelCheckpoint checkpoint = new ModelCheckpoint(model, modelName);
+        ModelCheckpoint checkpoint = new(model, modelName);
 
         RunTrain(scaledInputs, scaledTargets, model, checkpoint, 80, 2048, 0.002);
     }
 
     private static void RunTrain(double[][] scaledInputs, double[][] scaledTargets, NeuralNet model, ModelCheckpoint checkpoint, int totalEpochs, int batchSize, double learningRate)
     {
-        using (ConsoleProgressBar trainProgress = new ConsoleProgressBar("Обучение модели"))
+        using (ConsoleProgressBar trainProgress = new("Обучение модели"))
         {
             model.Fit(
                 inputs: scaledInputs,
@@ -200,8 +200,8 @@ internal static partial class Program
 
     private static void GetDataScalers(double[][] inputs, double[][] targets, string modelName, int countInput, int countOutput, out double[][] scaledInputs, out double[][] scaledTargets)
     {
-        DataScaler inputScaler = new DataScaler(featureCount: countInput, ScalingMode.MinMaxMinusOneToOne);
-        DataScaler targetScaler = new DataScaler(featureCount: countOutput, ScalingMode.MinMaxZeroToOne);
+        DataScaler inputScaler = new(featureCount: countInput, ScalingMode.MinMaxMinusOneToOne);
+        DataScaler targetScaler = new(featureCount: countOutput, ScalingMode.MinMaxZeroToOne);
 
         scaledInputs = inputScaler.FitTransform(inputs);
         scaledTargets = targetScaler.FitTransform(targets);

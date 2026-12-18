@@ -1,6 +1,5 @@
 ﻿using System.Diagnostics;
 using System.Reflection;
-using System.Reflection.Emit;
 
 public static class Tests
 {
@@ -37,7 +36,7 @@ public static class Tests
             Message.Error($"{method.GetMethodInfo().Name}({value1}, {value2}) = {result} is wrong, correct {correctAnswer}");
         return result.Equals(correctAnswer);
     }
-    public static void CompareTestTimes(params Action[] methods)
+    public static void CompareTestTimes(params Action[]? methods)
     {
         if (methods == null || methods.Length == 0)
             return;
@@ -64,7 +63,7 @@ public static class Tests
             Message.Done($"Метод {fastest.Name} быстрее {current.Name} в {ratio:F2} раз ({current.Time.TotalMilliseconds:F3} мс)");
         }
     }
-    public static void CompareTestTimes(int count, params Action[] methods)
+    public static void CompareTestTimes(int count, params Action[]? methods)
     {
         if (methods == null || methods.Length == 0)
             return;

@@ -1,6 +1,3 @@
-using System;
-using System.IO;
-
 namespace NeuralNetwork
 {
     /// <summary>
@@ -15,8 +12,8 @@ namespace NeuralNetwork
         public ActivationType HiddenActivation { get; }
         public ActivationType OutputActivation { get; }
 
-        private readonly DenseLayer _dense1;
-        private readonly DenseLayer _dense2Linear;
+        private readonly DenseLayer DENSE1;
+        private readonly DenseLayer DENSE2_LINEAR;
 
         public ResidualLayer(
             int size,
@@ -29,8 +26,8 @@ namespace NeuralNetwork
             HiddenActivation = hiddenActivation;
             OutputActivation = outputActivation;
 
-            _dense1 = new DenseLayer(size, size, hiddenActivation, random);
-            _dense2Linear = new DenseLayer(size, size, ActivationType.Linear, random);
+            DENSE1 = new DenseLayer(size, size, hiddenActivation, random);
+            DENSE2_LINEAR = new DenseLayer(size, size, ActivationType.Linear, random);
         }
 
         private ResidualLayer(
@@ -43,14 +40,14 @@ namespace NeuralNetwork
             InputSize = size;
             HiddenActivation = hiddenActivation;
             OutputActivation = outputActivation;
-            _dense1 = dense1;
-            _dense2Linear = dense2Linear;
+            DENSE1 = dense1;
+            DENSE2_LINEAR = dense2Linear;
         }
 
         public double[] Forward(double[] inputs, bool useParallel = true, bool isTraining = false, Random random = null)
         {
-            double[] h1 = _dense1.Forward(inputs, useParallel);
-            double[] h2 = _dense2Linear.Forward(h1, useParallel);
+            double[] h1 = DENSE1.Forward(inputs, useParallel);
+            double[] h2 = DENSE2_LINEAR.Forward(h1, useParallel);
 
             double[] outputs = new double[InputSize];
             for (int i = 0; i < InputSize; i++)
@@ -69,10 +66,10 @@ namespace NeuralNetwork
         {
             double[] z1 = new double[InputSize];
             double[] a1 = new double[InputSize];
-            _dense1.ForwardWithCache(inputs, z1, a1);
+            DENSE1.ForwardWithCache(inputs, z1, a1);
 
             double[] z2 = new double[InputSize];
-            _dense2Linear.ForwardWithCache(a1, z2, z2);
+            DENSE2_LINEAR.ForwardWithCache(a1, z2, z2);
 
             for (int i = 0; i < InputSize; i++)
             {
@@ -90,7 +87,7 @@ namespace NeuralNetwork
         {
             double[] z1 = new double[InputSize];
             double[] a1 = new double[InputSize];
-            _dense1.ForwardWithCache(lastInputs, z1, a1);
+            DENSE1.ForwardWithCache(lastInputs, z1, a1);
 
             double[] gradAfterSkip = new double[InputSize];
             for (int i = 0; i < InputSize; i++)
@@ -98,8 +95,8 @@ namespace NeuralNetwork
                 gradAfterSkip[i] = outputGradients[i] * Activations.Derivative(lastPreActivations[i], OutputActivation);
             }
 
-            double[] gradA1 = _dense2Linear.BackwardAndAccumulate(a1, gradAfterSkip, gradAfterSkip, syncLock);
-            double[] gradBranchInput = _dense1.BackwardAndAccumulate(lastInputs, z1, gradA1, syncLock);
+            double[] gradA1 = DENSE2_LINEAR.BackwardAndAccumulate(a1, gradAfterSkip, gradAfterSkip, syncLock);
+            double[] gradBranchInput = DENSE1.BackwardAndAccumulate(lastInputs, z1, gradA1, syncLock);
 
             double[] totalInputGrad = new double[InputSize];
             for (int i = 0; i < InputSize; i++)
@@ -112,21 +109,21 @@ namespace NeuralNetwork
         public void ApplyGradients(
             double learningRate,
             int batchSize,
-            OptimizerType optimizer = OptimizerType.SGD,
+            OptimizerType optimizer = OptimizerType.Sgd,
             long timeStep = 1,
             double beta1 = 0.9,
             double beta2 = 0.999,
             double epsilon = 1e-8,
             double weightDecay = 0.0)
         {
-            _dense1.ApplyGradients(learningRate, batchSize, optimizer, timeStep, beta1, beta2, epsilon, weightDecay);
-            _dense2Linear.ApplyGradients(learningRate, batchSize, optimizer, timeStep, beta1, beta2, epsilon, weightDecay);
+            DENSE1.ApplyGradients(learningRate, batchSize, optimizer, timeStep, beta1, beta2, epsilon, weightDecay);
+            DENSE2_LINEAR.ApplyGradients(learningRate, batchSize, optimizer, timeStep, beta1, beta2, epsilon, weightDecay);
         }
 
         public void ResetOptimizerState()
         {
-            _dense1.ResetOptimizerState();
-            _dense2Linear.ResetOptimizerState();
+            DENSE1.ResetOptimizerState();
+            DENSE2_LINEAR.ResetOptimizerState();
         }
 
         public void WriteTo(BinaryWriter writer)
@@ -135,8 +132,8 @@ namespace NeuralNetwork
             writer.Write(InputSize);
             writer.Write((int)HiddenActivation);
             writer.Write((int)OutputActivation);
-            _dense1.WritePayload(writer);
-            _dense2Linear.WritePayload(writer);
+            DENSE1.WritePayload(writer);
+            DENSE2_LINEAR.WritePayload(writer);
         }
 
         internal static ResidualLayer ReadPayload(BinaryReader reader)

@@ -1,8 +1,8 @@
 ﻿internal static partial class Program
 {
-    private static void RunMILP()
+    private static void RunMilp()
     {
-        ConfigEBST ebst = new(5, 0.65, 1, 0, 380, 0);
+        ConfigEbst ebst = new(5, 0.65, 1, 0, 380, 0);
 
         double[] hotDivisions = [0.24, 0.34, 0.3, 0.12];
         FullEnergyStream[] hotStreams =
@@ -23,13 +23,13 @@
         ExternalUtility[] hotExternalUtilities = [new("Hot", 627, 626, 2.5, 100)];
         ExternalUtility[] coldExternalUtilities = [new("Cold", 303, 315, 1, 10)];
 
-        DataMILP data = new(ebst, hotStreams, coldStreams, hotExternalUtilities, coldExternalUtilities);
+        DataMilp data = new(ebst, hotStreams, coldStreams, hotExternalUtilities, coldExternalUtilities);
         /*Message.Normal(MILP.RunParallel(data).ToString(CultureInfo.InvariantCulture));*/
-        Tests.CompareTestTimes(100, RunParallelCPU, RunParallelGPU, Run);
+        Tests.CompareTestTimes(100, RunParallelCpu, RunParallelGpu, Run);
         return;
 
-        void RunParallelGPU() => GpuHeatTransferSolver.RunParallelGPU(data);
-        void Run() => MILP.Run(data);
-        void RunParallelCPU() => MILP.RunParallelCPU(data);
+        void RunParallelGpu() => GpuHeatTransferSolver.RunParallelGpu(data);
+        void Run() => Milp.Run(data);
+        void RunParallelCpu() => Milp.RunParallelCpu(data);
     }
 }

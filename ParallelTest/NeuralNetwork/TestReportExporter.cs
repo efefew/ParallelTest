@@ -37,10 +37,10 @@ namespace NeuralNetwork
             if (!string.IsNullOrEmpty(directory))
                 Directory.CreateDirectory(directory);
 
-            using (FileStream fs = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 262144))
-            using (StreamWriter writer = new StreamWriter(fs, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true)))
+            using (FileStream fs = new(filePath, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 262144))
+            using (StreamWriter writer = new(fs, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true)))
             {
-                StringBuilder sb = new StringBuilder(1024);
+                StringBuilder sb = new(1024);
 
                 // Формирование заголовка CSV
                 sb.Append("SampleIndex");

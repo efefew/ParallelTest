@@ -138,21 +138,15 @@ public class StageInDivision
 
     }
 }
-public class Stage
+public class Stage(double beta, double tin, double tout)
 {
-    public double Beta;
+    public double Beta = beta;
     /// <summary>
     /// Температура входная
     /// </summary>
-    public double TemperatureIn;
+    public double TemperatureIn = tin;
     /// <summary>
     /// Температура выходная
     /// </summary>
-    public double TemperatureOut;
-    public Stage(double beta, double tin, double tout)
-    {
-        Beta = beta;
-        TemperatureIn = tin;
-        TemperatureOut = tout;
-    }
+    public double TemperatureOut = tout;
 }

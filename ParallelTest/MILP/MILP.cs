@@ -1,10 +1,6 @@
 ﻿// ReSharper disable InconsistentNaming
 
-using Accord.Math;
-using HenSQP;
-using static ConfigEBST;
-
-internal static partial class MILP
+internal static partial class Milp
 {   
     public const int ID_COOLER = 0;
     public const int ID_HEATER = 0;
@@ -15,7 +11,7 @@ internal static partial class MILP
     /// <param name="data">Входящие данные</param>
     /// <param name="ebsts">Исходная матрица ЭБСТ</param>
     /// <returns>Квадратная матрица ЭБСТ</returns>
-    private static EBST[,] BuildSquareMatrix(DataMILP data, EBST[,] ebsts)
+    private static EBST[,] BuildSquareMatrix(DataMilp data, EBST[,] ebsts)
     {
         int hotCount = ebsts.GetLength(0);
         int coldCount = ebsts.GetLength(1);
@@ -75,7 +71,7 @@ internal static partial class MILP
         return squareMatrix;
     }
 
-    private static StageInDivision[] GetAllHotPoints(DataMILP data, int hotCount)
+    private static StageInDivision[] GetAllHotPoints(DataMilp data, int hotCount)
     {
         StageInDivision[] points = new StageInDivision[hotCount];
         for (int s = 0; s < data.HotStreams.Length; s++)
@@ -89,7 +85,7 @@ internal static partial class MILP
         return points;
     }
 
-    private static StageInDivision[] GetAllColdPoints(DataMILP data, int coldCount)
+    private static StageInDivision[] GetAllColdPoints(DataMilp data, int coldCount)
     {
         StageInDivision[] points = new StageInDivision[coldCount];
         for (int s = 0; s < data.ColdStreams.Length; s++)
@@ -103,7 +99,7 @@ internal static partial class MILP
         return points;
     }
 
-    private static (double, double) FindMinCost(DataMILP data, EBST[,] ebsts, double E = 1, int iterations = 25)
+    private static (double, double) FindMinCost(DataMilp data, EBST[,] ebsts, double E = 1, int iterations = 25)
     {
         int id = 1;
         (double deltaCost, double summCost) = FindCost(data, ebsts, 0);
@@ -115,12 +111,12 @@ internal static partial class MILP
         }
         return (deltaCost, summCost);
     }
-    private static (double, double) FindCost(DataMILP data, EBST[,] ebsts, double summCostOld)
+    private static (double, double) FindCost(DataMilp data, EBST[,] ebsts, double summCostOld)
     {
         double deltaCost = 0;
         double summCost = 0;
 
-        ebsts = CalculateEBST(data, ebsts);
+        ebsts = CalculateEbst(data, ebsts);
         ebsts = BuildSquareMatrix(data, ebsts);
         (summCost, double[,] costs) = GetSummCost(ebsts);
         (bool[,] assignment, double milpCost) = MunkresSolver.Solve(costs);
@@ -149,7 +145,7 @@ internal static partial class MILP
         ebst.CalculateRecuperator(coldPoint.TemperatureOut, hotPoint.TemperatureOut, coldPoint, hotPoint, coldPoint.HeatLoad);
     }
 
-    private static void EBST4(DataMILP data, StageInDivision coldPoint, StageInDivision hotPoint, EBST ebst)
+    private static void EBST4(DataMilp data, StageInDivision coldPoint, StageInDivision hotPoint, EBST ebst)
     {
         double heatLoadRecuperator = coldPoint.HeatLoad;
         double subHotT = GetSubTemperature(hotPoint, heatLoadRecuperator, false);
@@ -157,7 +153,7 @@ internal static partial class MILP
         ebst.CalculateCooler(data.ColdExternalUtilities[ID_COOLER], hotPoint, hotTin : subHotT, heatLoadRecuperator: heatLoadRecuperator);
     }
 
-    private static void EBST3(DataMILP data, StageInDivision hotPoint, StageInDivision coldPoint, EBST ebst)
+    private static void EBST3(DataMilp data, StageInDivision hotPoint, StageInDivision coldPoint, EBST ebst)
     {
         double heatLoadRecuperator = hotPoint.HeatLoad;
         double subColdT = GetSubTemperature(coldPoint, heatLoadRecuperator, true);
@@ -165,7 +161,7 @@ internal static partial class MILP
         ebst.CalculateHeater(data.HotExternalUtilities[ID_HEATER], coldPoint, coldTin : subColdT, heatLoadRecuperator: heatLoadRecuperator);
     }
 
-    private static void EBST2(DataMILP data, double deltaT2, double deltaT1, StageInDivision coldPoint,
+    private static void EBST2(DataMilp data, double deltaT2, double deltaT1, StageInDivision coldPoint,
         StageInDivision hotPoint, EBST ebst)
     {
         double subHotT, subColdT, heatLoadRecuperator;
@@ -187,7 +183,7 @@ internal static partial class MILP
         ebst.CalculateHeater(data.HotExternalUtilities[ID_HEATER], coldPoint, coldTin : subColdT, heatLoadRecuperator: heatLoadRecuperator);
     }
 
-    private static void EBST1(DataMILP data, EBST ebst, StageInDivision hotPoint, StageInDivision coldPoint)
+    private static void EBST1(DataMilp data, EBST ebst, StageInDivision hotPoint, StageInDivision coldPoint)
     {
         ebst.CalculateCooler(data.ColdExternalUtilities[ID_COOLER], hotPoint);
         ebst.CalculateHeater(data.HotExternalUtilities[ID_HEATER], coldPoint);
@@ -207,7 +203,7 @@ internal static partial class MILP
             : point.TemperatureIn;
     }
 
-    private static void GetIdPoints(DataMILP data, Point p, out int idHot, out int idCold)
+    private static void GetIdPoints(DataMilp data, Point p, out int idHot, out int idCold)
     {
         int countHotDivisions = data.HotStreams[p.HotStream].Divisions.Length; // Количество делений (горячие)
         int countHotStages = data.HotStreams[p.HotStream].Stages.Length; // Количество ступеней (горячие)

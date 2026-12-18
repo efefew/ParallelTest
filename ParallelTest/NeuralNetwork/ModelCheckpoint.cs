@@ -1,6 +1,4 @@
-using System;
 using System.Globalization;
-using System.IO;
 
 namespace NeuralNetwork
 {
@@ -10,10 +8,10 @@ namespace NeuralNetwork
     /// </summary>
     public sealed class ModelCheckpoint
     {
-        private readonly NeuralNet _model;
-        private readonly string _bestModelPath;
-        private readonly string _tempModelPath;
-        private readonly string _infoPath;
+        private readonly NeuralNet MODEL;
+        private readonly string BEST_MODEL_PATH;
+        private readonly string TEMP_MODEL_PATH;
+        private readonly string INFO_PATH;
 
         public double BestLoss { get; private set; } = double.PositiveInfinity;
         public int BestEpoch { get; private set; } = -1;
@@ -21,13 +19,13 @@ namespace NeuralNetwork
 
         public ModelCheckpoint(NeuralNet model, string modelName)
         {
-            _model = model ?? throw new ArgumentNullException(nameof(model));
+            MODEL = model ?? throw new ArgumentNullException(nameof(model));
             if (string.IsNullOrWhiteSpace(modelName))
                 throw new ArgumentException("Имя модели не может быть пустым.", nameof(modelName));
 
-            _bestModelPath = $"{modelName}.nn";
-            _tempModelPath = $"{modelName}.nn.tmp";
-            _infoPath = $"{modelName}_checkpoint.txt";
+            BEST_MODEL_PATH = $"{modelName}.nn";
+            TEMP_MODEL_PATH = $"{modelName}.nn.tmp";
+            INFO_PATH = $"{modelName}_checkpoint.txt";
         }
 
         /// <summary>
@@ -55,12 +53,12 @@ namespace NeuralNetwork
         private void SaveAtomically(int epoch, double loss)
         {
             // Сначала пишем во временный файл, затем заменяем основной — защита от повреждения при прерывании
-            _model.Save(_tempModelPath);
+            MODEL.Save(TEMP_MODEL_PATH);
 
-            if (File.Exists(_bestModelPath))
-                File.Delete(_bestModelPath);
+            if (File.Exists(BEST_MODEL_PATH))
+                File.Delete(BEST_MODEL_PATH);
 
-            File.Move(_tempModelPath, _bestModelPath);
+            File.Move(TEMP_MODEL_PATH, BEST_MODEL_PATH);
 
             string summary = string.Format(
                 CultureInfo.InvariantCulture,
@@ -69,7 +67,7 @@ namespace NeuralNetwork
                 loss,
                 DateTime.UtcNow);
 
-            File.WriteAllText(_infoPath, summary);
+            File.WriteAllText(INFO_PATH, summary);
         }
     }
 }

@@ -1,6 +1,3 @@
-using System;
-using System.IO;
-
 namespace NeuralNetwork
 {
     public enum LayerType
@@ -36,7 +33,7 @@ namespace NeuralNetwork
         void ApplyGradients(
             double learningRate,
             int batchSize,
-            OptimizerType optimizer = OptimizerType.SGD,
+            OptimizerType optimizer = OptimizerType.Sgd,
             long timeStep = 1,
             double beta1 = 0.9,
             double beta2 = 0.999,

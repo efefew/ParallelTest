@@ -1,4 +1,3 @@
-using System;
 using System.Diagnostics;
 using System.Globalization;
 
@@ -9,31 +8,31 @@ namespace Excel
     /// </summary>
     public sealed class ConsoleProgressBar : IDisposable
     {
-        private readonly string _title;
-        private readonly int _barWidth;
-        private readonly Stopwatch _stopwatch;
+        private readonly string TITLE;
+        private readonly int BAR_WIDTH;
+        private readonly Stopwatch STOPWATCH;
         private long _lastRenderTickMs;
         private int _lastLength;
         private bool _completed;
         private bool _hasRenderedOnce;
-        private readonly bool _canPositionCursor;
+        private readonly bool CAN_POSITION_CURSOR;
 
         public ConsoleProgressBar(string title = "Выполнение", int barWidth = 22)
         {
-            _title = title;
-            _barWidth = Math.Max(10, barWidth);
-            _stopwatch = Stopwatch.StartNew();
+            TITLE = title;
+            BAR_WIDTH = Math.Max(10, barWidth);
+            STOPWATCH = Stopwatch.StartNew();
             _lastRenderTickMs = -10000;
 
             try
             {
-                _canPositionCursor = !Console.IsOutputRedirected;
-                if (_canPositionCursor)
+                CAN_POSITION_CURSOR = !Console.IsOutputRedirected;
+                if (CAN_POSITION_CURSOR)
                     Console.CursorVisible = false;
             }
             catch
             {
-                _canPositionCursor = false;
+                CAN_POSITION_CURSOR = false;
             }
 
             Report(0, 1, extraInfo: "инициализация...", showEta: false, forceRender: true);
@@ -45,7 +44,7 @@ namespace Excel
             if (_completed)
                 return;
 
-            long nowMs = _stopwatch.ElapsedMilliseconds;
+            long nowMs = STOPWATCH.ElapsedMilliseconds;
             bool isFinished = total > 0 && current >= total;
 
             if (!forceRender && _hasRenderedOnce && !isFinished && (nowMs - _lastRenderTickMs) < 80)
@@ -55,10 +54,10 @@ namespace Excel
             _hasRenderedOnce = true;
 
             double ratio = total > 0 ? Math.Min(1.0, Math.Max(0.0, (double)current / total)) : 0.0;
-            int filled = (int)Math.Round(ratio * _barWidth);
-            string bar = new string('█', filled) + new string('░', _barWidth - filled);
+            int filled = (int)Math.Round(ratio * BAR_WIDTH);
+            string bar = new string('█', filled) + new string('░', BAR_WIDTH - filled);
 
-            double elapsedSec = Math.Max(0.001, _stopwatch.Elapsed.TotalSeconds);
+            double elapsedSec = Math.Max(0.001, STOPWATCH.Elapsed.TotalSeconds);
             string timeText = $"{elapsedSec:F1} с";
 
             if (showEta && current > 0 && current < total)
@@ -68,7 +67,7 @@ namespace Excel
             }
 
             string extraSegment = string.IsNullOrWhiteSpace(extraInfo) ? string.Empty : $" | {extraInfo}";
-            string status = $"{_title}: [{bar}] {(ratio * 100.0):F1}% ({current:N0}/{total:N0}){extraSegment} | {timeText}";
+            string status = $"{TITLE}: [{bar}] {(ratio * 100.0):F1}% ({current:N0}/{total:N0}){extraSegment} | {timeText}";
 
             int maxWidth = GetSafeConsoleWidth();
             if (status.Length > maxWidth)
@@ -82,7 +81,7 @@ namespace Excel
             }
             _lastLength = status.Length;
 
-            if (_canPositionCursor)
+            if (CAN_POSITION_CURSOR)
             {
                 try
                 {
@@ -160,9 +159,9 @@ namespace Excel
                 return;
 
             _completed = true;
-            _stopwatch.Stop();
+            STOPWATCH.Stop();
 
-            if (_canPositionCursor)
+            if (CAN_POSITION_CURSOR)
             {
                 try
                 {

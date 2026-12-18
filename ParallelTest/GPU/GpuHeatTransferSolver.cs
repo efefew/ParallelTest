@@ -1,5 +1,3 @@
-using System;
-using System.Collections.Generic;
 using ILGPU;
 using ILGPU.Algorithms;
 using ILGPU.Runtime;
@@ -43,15 +41,15 @@ public static class GpuHeatTransferSolver
     /// <summary>
     /// Параллельный расчет затрат на теплообмен на видеокарте (GPU) с использованием ILGPU
     /// </summary>
-    public static double RunParallelGPU(DataMILP data)
+    public static double RunParallelGpu(DataMilp data)
     {
         // 1. Собираем все горячие и холодные точки в одномерные массивы структур
-        var hotPointsList = new List<GpuStagePoint>();
+        List<GpuStagePoint> hotPointsList = new List<GpuStagePoint>();
         for (int s = 0; s < data.HotStreams.Length; s++)
             for (int d = 0; d < data.HotStreams[s].Divisions.Length; d++)
                 for (int st = 0; st < data.HotStreams[s].Stages.Length; st++)
                 {
-                    var p = data.HotStreams[s].Divisions[d].Stages[st];
+                    StageInDivision p = data.HotStreams[s].Divisions[d].Stages[st];
                     hotPointsList.Add(new GpuStagePoint
                     {
                         TemperatureIn = p.TemperatureIn,
@@ -62,12 +60,12 @@ public static class GpuHeatTransferSolver
                     });
                 }
 
-        var coldPointsList = new List<GpuStagePoint>();
+        List<GpuStagePoint> coldPointsList = new List<GpuStagePoint>();
         for (int s = 0; s < data.ColdStreams.Length; s++)
             for (int d = 0; d < data.ColdStreams[s].Divisions.Length; d++)
                 for (int st = 0; st < data.ColdStreams[s].Stages.Length; st++)
                 {
-                    var p = data.ColdStreams[s].Divisions[d].Stages[st];
+                    StageInDivision p = data.ColdStreams[s].Divisions[d].Stages[st];
                     coldPointsList.Add(new GpuStagePoint
                     {
                         TemperatureIn = p.TemperatureIn,
@@ -85,10 +83,10 @@ public static class GpuHeatTransferSolver
         if (totalCombinations == 0) return 0.0;
 
         // Упаковываем конфигурацию и утилиты
-        var heater = data.HotExternalUtilities[MILP.ID_HEATER];
-        var cooler = data.ColdExternalUtilities[MILP.ID_COOLER];
+        ExternalUtility heater = data.HotExternalUtilities[Milp.ID_HEATER];
+        ExternalUtility cooler = data.ColdExternalUtilities[Milp.ID_COOLER];
 
-        GpuConfig config = new GpuConfig
+        GpuConfig config = new()
         {
             MinDeltaT = data.Ebst.MinDeltaT,
             CGamma = data.Ebst.CGamma,
@@ -117,12 +115,12 @@ public static class GpuHeatTransferSolver
                                                .CreateAccelerator(context);
 
         // 3. Выделение видеопамяти и копирование входных данных
-        using var devHotPoints = accelerator.Allocate1D(hotPoints);
-        using var devColdPoints = accelerator.Allocate1D(coldPoints);
-        using var devCosts = accelerator.Allocate1D<double>(totalCombinations);
+        using MemoryBuffer1D<GpuStagePoint, Stride1D.Dense> devHotPoints = accelerator.Allocate1D(hotPoints);
+        using MemoryBuffer1D<GpuStagePoint, Stride1D.Dense> devColdPoints = accelerator.Allocate1D(coldPoints);
+        using MemoryBuffer1D<double, Stride1D.Dense> devCosts = accelerator.Allocate1D<double>(totalCombinations);
 
         // 4. Компиляция и запуск ядра
-        var kernel = accelerator.LoadAutoGroupedStreamKernel<
+        Action<Index1D, ArrayView<GpuStagePoint>, ArrayView<GpuStagePoint>, int, GpuConfig, ArrayView<double>> kernel = accelerator.LoadAutoGroupedStreamKernel<
             Index1D,
             ArrayView<GpuStagePoint>,
             ArrayView<GpuStagePoint>,
@@ -234,7 +232,7 @@ public static class GpuHeatTransferSolver
             : point.TemperatureIn;
     }
 
-    private static double GetLMTD(double coldIn, double coldOut, double hotIn, double hotOut)
+    private static double GetLmtd(double coldIn, double coldOut, double hotIn, double hotOut)
     {
         double dT1 = hotOut - coldIn;
         double dT2 = hotIn - coldOut;
@@ -247,7 +245,7 @@ public static class GpuHeatTransferSolver
     {
         if (heatLoad < 0.0) return 0.0;
 
-        double deltaT = GetLMTD(subColdT, cold.TemperatureIn, subHotT, hot.TemperatureIn);
+        double deltaT = GetLmtd(subColdT, cold.TemperatureIn, subHotT, hot.TemperatureIn);
         double overallU = 1.0 / (1.0 / cold.WaterEquivalent + 1.0 / hot.WaterEquivalent);
 
         double area = heatLoad / (deltaT * overallU);
@@ -262,7 +260,7 @@ public static class GpuHeatTransferSolver
         double heatLoad = cold.HeatLoad - heatLoadRec;
         if (heatLoad <= 0.0) return 0.0;
 
-        double deltaT = GetLMTD(coldTin, cold.TemperatureOut, cfg.Heater.TemperatureIn, cfg.Heater.TemperatureOut);
+        double deltaT = GetLmtd(coldTin, cold.TemperatureOut, cfg.Heater.TemperatureIn, cfg.Heater.TemperatureOut);
         double overallU = 1.0 / (1.0 / cold.WaterEquivalent + 1.0 / cfg.Heater.HeatTransferCoefficient);
 
         double area = heatLoad / (deltaT * overallU);
@@ -279,7 +277,7 @@ public static class GpuHeatTransferSolver
         double heatLoad = hot.HeatLoad - heatLoadRec;
         if (heatLoad <= 0.0) return 0.0;
 
-        double deltaT = GetLMTD(cfg.Cooler.TemperatureOut, cfg.Cooler.TemperatureIn, hot.TemperatureOut, hotTin);
+        double deltaT = GetLmtd(cfg.Cooler.TemperatureOut, cfg.Cooler.TemperatureIn, hot.TemperatureOut, hotTin);
         double overallU = 1.0 / (1.0 / hot.WaterEquivalent + 1.0 / cfg.Cooler.HeatTransferCoefficient);
 
         double area = heatLoad / (deltaT * overallU);

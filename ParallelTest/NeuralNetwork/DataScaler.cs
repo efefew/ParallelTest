@@ -1,5 +1,3 @@
-using System;
-using System.IO;
 using System.Text;
 
 namespace NeuralNetwork
@@ -13,7 +11,7 @@ namespace NeuralNetwork
 
     public class DataScaler
     {
-        private const string FileMagic = "NNSCALE1";
+        private const string FILE_MAGIC = "NNSCALE1";
 
         public ScalingMode Mode { get; }
         public int FeatureCount { get; }
@@ -204,10 +202,10 @@ namespace NeuralNetwork
             if (string.IsNullOrWhiteSpace(filePath))
                 throw new ArgumentException("File path cannot be empty.", nameof(filePath));
 
-            using (FileStream fs = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None))
-            using (BinaryWriter writer = new BinaryWriter(fs, Encoding.UTF8))
+            using (FileStream fs = new(filePath, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (BinaryWriter writer = new(fs, Encoding.UTF8))
             {
-                writer.Write(FileMagic);
+                writer.Write(FILE_MAGIC);
                 writer.Write(FeatureCount);
                 writer.Write((int)Mode);
 
@@ -226,17 +224,17 @@ namespace NeuralNetwork
             if (string.IsNullOrWhiteSpace(filePath))
                 throw new ArgumentException("File path cannot be empty.", nameof(filePath));
 
-            using (FileStream fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read))
-            using (BinaryReader reader = new BinaryReader(fs, Encoding.UTF8))
+            using (FileStream fs = new(filePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (BinaryReader reader = new(fs, Encoding.UTF8))
             {
                 string magic = reader.ReadString();
-                if (magic != FileMagic)
+                if (magic != FILE_MAGIC)
                     throw new InvalidDataException("Invalid DataScaler file format.");
 
                 int featureCount = reader.ReadInt32();
                 ScalingMode mode = (ScalingMode)reader.ReadInt32();
 
-                DataScaler scaler = new DataScaler(featureCount, mode);
+                DataScaler scaler = new(featureCount, mode);
                 for (int f = 0; f < featureCount; f++)
                 {
                     scaler.MinValues[f] = reader.ReadDouble();

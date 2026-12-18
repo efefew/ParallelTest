@@ -8,12 +8,12 @@ namespace NeuralNetwork
         /// <summary>
         /// Классический стохастический градиентный спуск (SGD).
         /// </summary>
-        SGD = 0,
+        Sgd = 0,
 
         /// <summary>
         /// Стохастический градиентный спуск с импульсом (SGD + Momentum).
         /// </summary>
-        SGDMomentum = 1,
+        SgdMomentum = 1,
 
         /// <summary>
         /// Ускоренный импульсный метод Нестерова (Nesterov Accelerated Gradient).
@@ -23,7 +23,7 @@ namespace NeuralNetwork
         /// <summary>
         /// Адаптивный алгоритм RMSprop с экспоненциальным скользящим средним квадратов градиентов.
         /// </summary>
-        RMSprop = 3,
+        RmSprop = 3,
 
         /// <summary>
         /// Адаптивный оптимизатор моментов Adam.

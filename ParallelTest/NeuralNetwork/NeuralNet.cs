@@ -1,15 +1,10 @@
-using System;
-using System.IO;
-using System.Threading;
-using System.Threading.Tasks;
-
 namespace NeuralNetwork
 {
     public sealed class NeuralNet : IDisposable
     {
-        private readonly ILayer[] _layers;
-        private readonly int _baseSeed;
-        private readonly double _gpuWorkloadRatio;
+        private readonly ILayer[] LAYERS;
+        private readonly int BASE_SEED;
+        private readonly double GPU_WORKLOAD_RATIO;
         private long _optimizerStep;
 
         private ExecutionDevice _device;
@@ -18,8 +13,8 @@ namespace NeuralNetwork
         private bool _gpuWeightsDirty;
 
         public int InputSize { get; }
-        public int OutputSize => _layers[_layers.Length - 1].OutputSize;
-        public int LayerCount => _layers.Length;
+        public int OutputSize => LAYERS[LAYERS.Length - 1].OutputSize;
+        public int LayerCount => LAYERS.Length;
         public ExecutionDevice Device => _device;
 
         public string ActiveBackendInfo
@@ -28,15 +23,15 @@ namespace NeuralNetwork
             {
                 if (_device == ExecutionDevice.None)
                     return "None (1 поток CPU)";
-                if (_device == ExecutionDevice.CPU)
+                if (_device == ExecutionDevice.Cpu)
                     return $"CPU ({Environment.ProcessorCount} потоков)";
 
                 EnsureGpuInitialized();
                 if (_gpuEngine != null)
                 {
-                    return _device == ExecutionDevice.GPU
+                    return _device == ExecutionDevice.Gpu
                         ? $"GPU ({_gpuEngine.AcceleratorName})"
-                        : $"CPU + GPU ({_gpuEngine.AcceleratorName} [{_gpuWorkloadRatio:P0}] + {Environment.ProcessorCount} ядер CPU)";
+                        : $"CPU + GPU ({_gpuEngine.AcceleratorName} [{GPU_WORKLOAD_RATIO:P0}] + {Environment.ProcessorCount} ядер CPU)";
                 }
 
                 return "CPU Fallback (GPU недоступен)";
@@ -46,7 +41,7 @@ namespace NeuralNetwork
         internal NeuralNet(
             int inputSize,
             ILayer[] layers,
-            ExecutionDevice device = ExecutionDevice.CPU,
+            ExecutionDevice device = ExecutionDevice.Cpu,
             int seed = 42,
             double gpuWorkloadRatio = 0.7)
         {
@@ -56,17 +51,17 @@ namespace NeuralNetwork
                 throw new ArgumentException("Network must contain at least one layer.", nameof(layers));
 
             InputSize = inputSize;
-            _layers = layers;
+            LAYERS = layers;
             _device = device;
-            _baseSeed = seed;
-            _gpuWorkloadRatio = gpuWorkloadRatio;
+            BASE_SEED = seed;
+            GPU_WORKLOAD_RATIO = gpuWorkloadRatio;
         }
 
         public void SetExecutionDevice(ExecutionDevice device)
         {
             EnsureHostWeightsUpToDate();
             _device = device;
-            if (device == ExecutionDevice.GPU || device == ExecutionDevice.CpuAndGpu)
+            if (device is ExecutionDevice.Gpu or ExecutionDevice.CpuAndGpu)
             {
                 EnsureGpuInitialized();
             }
@@ -83,16 +78,16 @@ namespace NeuralNetwork
 
         private bool CanUseGpuForDense()
         {
-            if (_device != ExecutionDevice.GPU && _device != ExecutionDevice.CpuAndGpu)
+            if (_device != ExecutionDevice.Gpu && _device != ExecutionDevice.CpuAndGpu)
                 return false;
 
             EnsureGpuInitialized();
             if (_gpuEngine == null)
                 return false;
 
-            for (int i = 0; i < _layers.Length; i++)
+            for (int i = 0; i < LAYERS.Length; i++)
             {
-                if (!(_layers[i] is DenseLayer))
+                if (!(LAYERS[i] is DenseLayer))
                     return false;
             }
             return true;
@@ -115,9 +110,9 @@ namespace NeuralNetwork
 
         private DenseLayer[] GetDenseLayers()
         {
-            DenseLayer[] dense = new DenseLayer[_layers.Length];
-            for (int i = 0; i < _layers.Length; i++)
-                dense[i] = (DenseLayer)_layers[i];
+            DenseLayer[] dense = new DenseLayer[LAYERS.Length];
+            for (int i = 0; i < LAYERS.Length; i++)
+                dense[i] = (DenseLayer)LAYERS[i];
             return dense;
         }
 
@@ -130,11 +125,11 @@ namespace NeuralNetwork
 
             EnsureHostWeightsUpToDate();
 
-            bool useCpuParallel = _device == ExecutionDevice.CPU || _device == ExecutionDevice.CpuAndGpu;
+            bool useCpuParallel = _device is ExecutionDevice.Cpu or ExecutionDevice.CpuAndGpu;
             double[] current = input;
-            for (int i = 0; i < _layers.Length; i++)
+            for (int i = 0; i < LAYERS.Length; i++)
             {
-                current = _layers[i].Forward(current, useCpuParallel, isTraining: false);
+                current = LAYERS[i].Forward(current, useCpuParallel, isTraining: false);
             }
             return current;
         }
@@ -148,7 +143,7 @@ namespace NeuralNetwork
             if (total == 0)
                 return Array.Empty<double[]>();
 
-            if (_device == ExecutionDevice.GPU && CanUseGpuForDense())
+            if (_device == ExecutionDevice.Gpu && CanUseGpuForDense())
             {
                 return PredictBatchOnGpuChunked(inputs, onProgress);
             }
@@ -157,7 +152,7 @@ namespace NeuralNetwork
             {
                 EnsureHostWeightsUpToDate();
 
-                int gpuCount = Math.Max(1, Math.Min(total - 1, (int)(total * _gpuWorkloadRatio)));
+                int gpuCount = Math.Max(1, Math.Min(total - 1, (int)(total * GPU_WORKLOAD_RATIO)));
                 int cpuCount = total - gpuCount;
 
                 double[][] gpuInputs = new double[gpuCount][];
@@ -210,7 +205,7 @@ namespace NeuralNetwork
             }
 
             EnsureHostWeightsUpToDate();
-            bool useParallelCpu = _device == ExecutionDevice.CPU || _device == ExecutionDevice.CpuAndGpu;
+            bool useParallelCpu = _device is ExecutionDevice.Cpu or ExecutionDevice.CpuAndGpu;
             return PredictBatchOnCpu(inputs, useParallelCpu, onProgress);
         }
 
@@ -220,10 +215,10 @@ namespace NeuralNetwork
             double[][] results = new double[total][];
             DenseLayer[] denseLayers = GetDenseLayers();
 
-            const int gpuChunkSize = 32768;
-            for (int start = 0; start < total; start += gpuChunkSize)
+            const int GPU_CHUNK_SIZE = 32768;
+            for (int start = 0; start < total; start += GPU_CHUNK_SIZE)
             {
-                int count = Math.Min(gpuChunkSize, total - start);
+                int count = Math.Min(GPU_CHUNK_SIZE, total - start);
                 double[][] chunk = new double[count][];
                 Array.Copy(inputs, start, chunk, 0, count);
 
@@ -239,7 +234,7 @@ namespace NeuralNetwork
         private double[][] PredictBatchOnCpu(
             double[][] inputs,
             bool parallel,
-            Action<int, int> onProgress,
+            Action<int, int>? onProgress,
             bool notifyEveryItem = false)
         {
             int total = inputs.Length;
@@ -297,7 +292,7 @@ namespace NeuralNetwork
             int batchSize = batchInputs.Length;
             int outSize = OutputSize;
 
-            if (_device == ExecutionDevice.GPU && CanUseGpuForDense())
+            if (_device == ExecutionDevice.Gpu && CanUseGpuForDense())
             {
                 _optimizerStep++;
                 double loss = _gpuEngine.TrainBatchOnGpu(
@@ -318,7 +313,7 @@ namespace NeuralNetwork
             {
                 EnsureHostWeightsUpToDate();
 
-                int gpuCount = Math.Max(1, Math.Min(batchSize - 1, (int)(batchSize * _gpuWorkloadRatio)));
+                int gpuCount = Math.Max(1, Math.Min(batchSize - 1, (int)(batchSize * GPU_WORKLOAD_RATIO)));
                 int cpuCount = batchSize - gpuCount;
 
                 double[][] gpuX = new double[gpuCount][];
@@ -326,8 +321,8 @@ namespace NeuralNetwork
                 Array.Copy(batchInputs, 0, gpuX, 0, gpuCount);
                 Array.Copy(batchTargets, 0, gpuY, 0, gpuCount);
 
-                object syncLock = new object();
-                long stepSeedBase = (_optimizerStep + 1) * 1000003L + _baseSeed;
+                object syncLock = new();
+                long stepSeedBase = (_optimizerStep + 1) * 1000003L + BASE_SEED;
                 double gpuLoss = 0.0;
                 double cpuLoss = 0.0;
 
@@ -353,7 +348,7 @@ namespace NeuralNetwork
                         () => 0.0,
                         (b, state, localLoss) =>
                         {
-                            Random sampleRng = new Random(unchecked((int)(stepSeedBase + b)));
+                            Random sampleRng = new(unchecked((int)(stepSeedBase + b)));
                             localLoss += ComputeSampleGradients(batchInputs[b], batchTargets[b], outSize, syncLock, sampleRng);
                             return localLoss;
                         },
@@ -373,9 +368,9 @@ namespace NeuralNetwork
 
                 _gpuEngine.SyncWeightsToHost(denseLayers);
 
-                for (int l = 0; l < _layers.Length; l++)
+                for (int l = 0; l < LAYERS.Length; l++)
                 {
-                    _layers[l].ApplyGradients(
+                    LAYERS[l].ApplyGradients(
                         learningRate: learningRate * ((double)cpuCount / batchSize),
                         batchSize: cpuCount,
                         optimizer: optimizer,
@@ -396,8 +391,8 @@ namespace NeuralNetwork
             EnsureHostWeightsUpToDate();
 
             double totalLoss = 0.0;
-            object cpuSyncLock = new object();
-            long cpuStepSeedBase = (_optimizerStep + 1) * 1000003L + _baseSeed;
+            object cpuSyncLock = new();
+            long cpuStepSeedBase = (_optimizerStep + 1) * 1000003L + BASE_SEED;
             bool useParallelBatch = _device != ExecutionDevice.None && batchSize > 1;
 
             if (useParallelBatch)
@@ -408,7 +403,7 @@ namespace NeuralNetwork
                     () => 0.0,
                     (b, state, localLoss) =>
                     {
-                        Random sampleRng = new Random(unchecked((int)(cpuStepSeedBase + b)));
+                        Random sampleRng = new(unchecked((int)(cpuStepSeedBase + b)));
                         localLoss += ComputeSampleGradients(batchInputs[b], batchTargets[b], outSize, cpuSyncLock, sampleRng);
                         return localLoss;
                     },
@@ -424,15 +419,15 @@ namespace NeuralNetwork
             {
                 for (int b = 0; b < batchSize; b++)
                 {
-                    Random sampleRng = new Random(unchecked((int)(cpuStepSeedBase + b)));
+                    Random sampleRng = new(unchecked((int)(cpuStepSeedBase + b)));
                     totalLoss += ComputeSampleGradients(batchInputs[b], batchTargets[b], outSize, cpuSyncLock, sampleRng);
                 }
             }
 
             _optimizerStep++;
-            for (int l = 0; l < _layers.Length; l++)
+            for (int l = 0; l < LAYERS.Length; l++)
             {
-                _layers[l].ApplyGradients(
+                LAYERS[l].ApplyGradients(
                     learningRate: learningRate,
                     batchSize: batchSize,
                     optimizer: optimizer,
@@ -453,17 +448,17 @@ namespace NeuralNetwork
             if (target.Length != outSize)
                 throw new ArgumentException($"Expected target size {outSize}, got {target.Length}.");
 
-            double[][] layerInputs = new double[_layers.Length][];
-            double[][] layerPreActivations = new double[_layers.Length][];
-            double[][] layerOutputs = new double[_layers.Length][];
+            double[][] layerInputs = new double[LAYERS.Length][];
+            double[][] layerPreActivations = new double[LAYERS.Length][];
+            double[][] layerOutputs = new double[LAYERS.Length][];
 
             double[] current = input;
-            for (int l = 0; l < _layers.Length; l++)
+            for (int l = 0; l < LAYERS.Length; l++)
             {
                 layerInputs[l] = current;
-                layerPreActivations[l] = new double[_layers[l].OutputSize];
-                layerOutputs[l] = new double[_layers[l].OutputSize];
-                _layers[l].ForwardWithCache(current, layerPreActivations[l], layerOutputs[l], isTraining: true, random: sampleRng);
+                layerPreActivations[l] = new double[LAYERS[l].OutputSize];
+                layerOutputs[l] = new double[LAYERS[l].OutputSize];
+                LAYERS[l].ForwardWithCache(current, layerPreActivations[l], layerOutputs[l], isTraining: true, random: sampleRng);
                 current = layerOutputs[l];
             }
 
@@ -477,9 +472,9 @@ namespace NeuralNetwork
             }
 
             double[] grad = gradOutput;
-            for (int l = _layers.Length - 1; l >= 0; l--)
+            for (int l = LAYERS.Length - 1; l >= 0; l--)
             {
-                grad = _layers[l].BackwardAndAccumulate(
+                grad = LAYERS[l].BackwardAndAccumulate(
                     layerInputs[l],
                     layerPreActivations[l],
                     grad,
@@ -528,7 +523,7 @@ namespace NeuralNetwork
             for (int i = 0; i < sampleCount; i++)
                 indices[i] = i;
 
-            Random rng = new Random(seed);
+            Random rng = new(seed);
 
             double[][] fullBatchX = new double[batchSize][];
             double[][] fullBatchY = new double[batchSize][];
@@ -542,9 +537,7 @@ namespace NeuralNetwork
                     for (int i = sampleCount - 1; i > 0; i--)
                     {
                         int j = rng.Next(i + 1);
-                        int tmp = indices[i];
-                        indices[i] = indices[j];
-                        indices[j] = tmp;
+                        (indices[i], indices[j]) = (indices[j], indices[i]);
                     }
                 }
 
@@ -583,9 +576,9 @@ namespace NeuralNetwork
         {
             _optimizerStep = 0;
             _gpuEngine?.ResetOptimizerState();
-            for (int i = 0; i < _layers.Length; i++)
+            for (int i = 0; i < LAYERS.Length; i++)
             {
-                _layers[i].ResetOptimizerState();
+                LAYERS[i].ResetOptimizerState();
             }
         }
 
@@ -610,20 +603,20 @@ namespace NeuralNetwork
             if (!string.IsNullOrEmpty(directory))
                 Directory.CreateDirectory(directory);
 
-            using (FileStream fs = new FileStream(filePath, FileMode.Create, FileAccess.Write, FileShare.None))
-            using (BinaryWriter writer = new BinaryWriter(fs))
+            using (FileStream fs = new(filePath, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (BinaryWriter writer = new(fs))
             {
                 writer.Write("NNET");
                 writer.Write(3);
                 writer.Write(InputSize);
                 writer.Write((int)_device);
-                writer.Write(_gpuWorkloadRatio);
-                writer.Write(_baseSeed);
-                writer.Write(_layers.Length);
+                writer.Write(GPU_WORKLOAD_RATIO);
+                writer.Write(BASE_SEED);
+                writer.Write(LAYERS.Length);
 
-                for (int i = 0; i < _layers.Length; i++)
+                for (int i = 0; i < LAYERS.Length; i++)
                 {
-                    _layers[i].WriteTo(writer);
+                    LAYERS[i].WriteTo(writer);
                 }
             }
         }
@@ -635,15 +628,15 @@ namespace NeuralNetwork
             if (!File.Exists(filePath))
                 throw new FileNotFoundException($"Model file not found: {filePath}", filePath);
 
-            using (FileStream fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read))
-            using (BinaryReader reader = new BinaryReader(fs))
+            using (FileStream fs = new(filePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (BinaryReader reader = new(fs))
             {
                 string magic = reader.ReadString();
                 if (magic != "NNET")
                     throw new InvalidDataException("Invalid neural network file format.");
 
                 int version = reader.ReadInt32();
-                if (version < 1 || version > 3)
+                if (version is < 1 or > 3)
                     throw new InvalidDataException($"Unsupported model file version: {version}.");
 
                 int inputSize = reader.ReadInt32();
@@ -658,7 +651,7 @@ namespace NeuralNetwork
                 else
                 {
                     bool useParallel = reader.ReadBoolean();
-                    device = useParallel ? ExecutionDevice.CPU : ExecutionDevice.None;
+                    device = useParallel ? ExecutionDevice.Cpu : ExecutionDevice.None;
                 }
 
                 if (overrideDevice.HasValue)

@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-
-namespace MatlabSQP
+﻿namespace MatlabSQP
 {
     // --- Структуры данных для имитации типов MATLAB ---
 
@@ -77,13 +73,13 @@ namespace MatlabSQP
             Func<double[], double> fun,
             double[] x0,
             double[,] a,
-            double[] b,
+            double[]? b,
             double[,] aeq,
-            double[] beq,
-            double[] lb,
-            double[] ub,
+            double[]? beq,
+            double[]? lb,
+            double[]? ub,
             Func<double[], NonlinearConstraintResult> nonlcon,
-            OptimizationOptions options,
+            OptimizationOptions? options,
             out double[] x,
             out double fval,
             out OptimizationOutput output,
@@ -183,7 +179,7 @@ namespace MatlabSQP
                     exitFlag = SolveInteriorPoint(fun, x, a, b, aeq, beq, lb, ub, nonlcon, options, out fval, output, lambda);
                     break;
                 case "sqp":
-                    exitFlag = SolveSQP(fun, x, a, b, aeq, beq, lb, ub, nonlcon, options, out fval, output, lambda);
+                    exitFlag = SolveSqp(fun, x, a, b, aeq, beq, lb, ub, nonlcon, options, out fval, output, lambda);
                     break;
                 default:
                     exitFlag = SolveActiveSet(fun, x, a, b, aeq, beq, lb, ub, nonlcon, options, out fval, output, lambda);
@@ -225,7 +221,7 @@ namespace MatlabSQP
             return 1; // 1 = First order optimality conditions satisfied.
         }
 
-        private static int SolveSQP(Func<double[], double> fun, double[] x, double[,] a, double[] b, double[,] aeq, double[] beq, double[] lb, double[] ub, Func<double[], NonlinearConstraintResult> nonlcon, OptimizationOptions opt, out double fval, OptimizationOutput outStruct, LagrangeMultipliers lam)
+        private static int SolveSqp(Func<double[], double> fun, double[] x, double[,] a, double[] b, double[,] aeq, double[] beq, double[] lb, double[] ub, Func<double[], NonlinearConstraintResult> nonlcon, OptimizationOptions opt, out double fval, OptimizationOutput outStruct, LagrangeMultipliers lam)
         {
             opt.MaxIter ??= 400;
             fval = fun(x);

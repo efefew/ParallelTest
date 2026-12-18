@@ -1,6 +1,3 @@
-using System;
-using System.IO;
-
 namespace NeuralNetwork
 {
     /// <summary>
@@ -19,13 +16,13 @@ namespace NeuralNetwork
         public double[] RunningMean { get; }
         public double[] RunningVar { get; }
 
-        private readonly double[] _gammaGrad;
-        private readonly double[] _betaGrad;
-        private readonly double[] _mGamma;
-        private readonly double[] _vGamma;
-        private readonly double[] _mBeta;
-        private readonly double[] _vBeta;
-        private readonly object _lock = new object();
+        private readonly double[] GAMMA_GRAD;
+        private readonly double[] BETA_GRAD;
+        private readonly double[] M_GAMMA;
+        private readonly double[] V_GAMMA;
+        private readonly double[] M_BETA;
+        private readonly double[] V_BETA;
+        private readonly object LOCK = new();
 
         public BatchNormLayer(int size, double momentum = 0.9, double epsilon = 1e-5)
         {
@@ -39,12 +36,12 @@ namespace NeuralNetwork
             RunningMean = new double[size];
             RunningVar = new double[size];
 
-            _gammaGrad = new double[size];
-            _betaGrad = new double[size];
-            _mGamma = new double[size];
-            _vGamma = new double[size];
-            _mBeta = new double[size];
-            _vBeta = new double[size];
+            GAMMA_GRAD = new double[size];
+            BETA_GRAD = new double[size];
+            M_GAMMA = new double[size];
+            V_GAMMA = new double[size];
+            M_BETA = new double[size];
+            V_BETA = new double[size];
 
             for (int i = 0; i < size; i++)
             {
@@ -73,7 +70,7 @@ namespace NeuralNetwork
         {
             if (isTraining)
             {
-                lock (_lock)
+                lock (LOCK)
                 {
                     for (int i = 0; i < InputSize; i++)
                     {
@@ -97,18 +94,18 @@ namespace NeuralNetwork
             double[] lastInputs,
             double[] lastPreActivations,
             double[] outputGradients,
-            object syncLock = null)
+            object? syncLock = null)
         {
             double[] inputGradients = new double[InputSize];
-            object targetLock = syncLock ?? _lock;
+            object targetLock = syncLock ?? LOCK;
 
             lock (targetLock)
             {
                 for (int i = 0; i < InputSize; i++)
                 {
                     double dy = outputGradients[i];
-                    _gammaGrad[i] += dy * lastPreActivations[i];
-                    _betaGrad[i] += dy;
+                    GAMMA_GRAD[i] += dy * lastPreActivations[i];
+                    BETA_GRAD[i] += dy;
 
                     double invStd = 1.0 / Math.Sqrt(RunningVar[i] + Epsilon);
                     inputGradients[i] = dy * Gamma[i] * invStd;
@@ -121,7 +118,7 @@ namespace NeuralNetwork
         public void ApplyGradients(
             double learningRate,
             int batchSize,
-            OptimizerType optimizer = OptimizerType.SGD,
+            OptimizerType optimizer = OptimizerType.Sgd,
             long timeStep = 1,
             double beta1 = 0.9,
             double beta2 = 0.999,
@@ -130,7 +127,7 @@ namespace NeuralNetwork
         {
             double invBatch = 1.0 / batchSize;
 
-            if (optimizer == OptimizerType.Adam || optimizer == OptimizerType.AdamW)
+            if (optimizer is OptimizerType.Adam or OptimizerType.AdamW)
             {
                 double bc1 = 1.0 - Math.Pow(beta1, timeStep);
                 double bc2 = 1.0 - Math.Pow(beta2, timeStep);
@@ -138,38 +135,38 @@ namespace NeuralNetwork
 
                 for (int i = 0; i < InputSize; i++)
                 {
-                    double gg = _gammaGrad[i] * invBatch;
-                    double gb = _betaGrad[i] * invBatch;
-                    _gammaGrad[i] = 0.0;
-                    _betaGrad[i] = 0.0;
+                    double gg = GAMMA_GRAD[i] * invBatch;
+                    double gb = BETA_GRAD[i] * invBatch;
+                    GAMMA_GRAD[i] = 0.0;
+                    BETA_GRAD[i] = 0.0;
 
-                    _mGamma[i] = beta1 * _mGamma[i] + (1.0 - beta1) * gg;
-                    _vGamma[i] = beta2 * _vGamma[i] + (1.0 - beta2) * gg * gg;
-                    Gamma[i] -= step * _mGamma[i] / (Math.Sqrt(_vGamma[i]) + epsilon);
+                    M_GAMMA[i] = beta1 * M_GAMMA[i] + (1.0 - beta1) * gg;
+                    V_GAMMA[i] = beta2 * V_GAMMA[i] + (1.0 - beta2) * gg * gg;
+                    Gamma[i] -= step * M_GAMMA[i] / (Math.Sqrt(V_GAMMA[i]) + epsilon);
 
-                    _mBeta[i] = beta1 * _mBeta[i] + (1.0 - beta1) * gb;
-                    _vBeta[i] = beta2 * _vBeta[i] + (1.0 - beta2) * gb * gb;
-                    Beta[i] -= step * _mBeta[i] / (Math.Sqrt(_vBeta[i]) + epsilon);
+                    M_BETA[i] = beta1 * M_BETA[i] + (1.0 - beta1) * gb;
+                    V_BETA[i] = beta2 * V_BETA[i] + (1.0 - beta2) * gb * gb;
+                    Beta[i] -= step * M_BETA[i] / (Math.Sqrt(V_BETA[i]) + epsilon);
                 }
             }
             else
             {
                 for (int i = 0; i < InputSize; i++)
                 {
-                    Gamma[i] -= learningRate * (_gammaGrad[i] * invBatch);
-                    Beta[i] -= learningRate * (_betaGrad[i] * invBatch);
-                    _gammaGrad[i] = 0.0;
-                    _betaGrad[i] = 0.0;
+                    Gamma[i] -= learningRate * (GAMMA_GRAD[i] * invBatch);
+                    Beta[i] -= learningRate * (BETA_GRAD[i] * invBatch);
+                    GAMMA_GRAD[i] = 0.0;
+                    BETA_GRAD[i] = 0.0;
                 }
             }
         }
 
         public void ResetOptimizerState()
         {
-            Array.Clear(_mGamma, 0, _mGamma.Length);
-            Array.Clear(_vGamma, 0, _vGamma.Length);
-            Array.Clear(_mBeta, 0, _mBeta.Length);
-            Array.Clear(_vBeta, 0, _vBeta.Length);
+            Array.Clear(M_GAMMA, 0, M_GAMMA.Length);
+            Array.Clear(V_GAMMA, 0, V_GAMMA.Length);
+            Array.Clear(M_BETA, 0, M_BETA.Length);
+            Array.Clear(V_BETA, 0, V_BETA.Length);
         }
 
         public void WriteTo(BinaryWriter writer)
@@ -193,7 +190,7 @@ namespace NeuralNetwork
             int size = reader.ReadInt32();
             double momentum = reader.ReadDouble();
             double eps = reader.ReadDouble();
-            BatchNormLayer layer = new BatchNormLayer(size, momentum, eps);
+            BatchNormLayer layer = new(size, momentum, eps);
 
             for (int i = 0; i < size; i++)
             {

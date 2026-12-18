@@ -1,12 +1,8 @@
-using System;
-using System.IO;
-using System.Threading.Tasks;
-
 namespace NeuralNetwork
 {
     public class DenseLayer : ILayer
     {
-        private const int ParallelThreshold = 64;
+        private const int PARALLEL_THRESHOLD = 64;
 
         public LayerType Type => LayerType.Dense;
         public int InputSize { get; }
@@ -16,15 +12,15 @@ namespace NeuralNetwork
         public double[,] Weights { get; }
         public double[] Biases { get; }
 
-        private readonly double[,] _weightGradients;
-        private readonly double[] _biasGradients;
+        private readonly double[,] WEIGHT_GRADIENTS;
+        private readonly double[] BIAS_GRADIENTS;
 
-        private readonly double[,] _mWeights;
-        private readonly double[,] _vWeights;
-        private readonly double[] _mBiases;
-        private readonly double[] _vBiases;
+        private readonly double[,] M_WEIGHTS;
+        private readonly double[,] V_WEIGHTS;
+        private readonly double[] M_BIASES;
+        private readonly double[] V_BIASES;
 
-        private readonly object _gradLock = new object();
+        private readonly object GRAD_LOCK = new();
 
         public DenseLayer(int inputSize, int outputSize, ActivationType activation, Random random)
             : this(inputSize, outputSize, activation)
@@ -44,20 +40,18 @@ namespace NeuralNetwork
             Weights = new double[outputSize, inputSize];
             Biases = new double[outputSize];
 
-            _weightGradients = new double[outputSize, inputSize];
-            _biasGradients = new double[outputSize];
+            WEIGHT_GRADIENTS = new double[outputSize, inputSize];
+            BIAS_GRADIENTS = new double[outputSize];
 
-            _mWeights = new double[outputSize, inputSize];
-            _vWeights = new double[outputSize, inputSize];
-            _mBiases = new double[outputSize];
-            _vBiases = new double[outputSize];
+            M_WEIGHTS = new double[outputSize, inputSize];
+            V_WEIGHTS = new double[outputSize, inputSize];
+            M_BIASES = new double[outputSize];
+            V_BIASES = new double[outputSize];
         }
 
         private void InitializeWeights(Random random)
         {
-            double stdDev = (Activation == ActivationType.ReLU ||
-                             Activation == ActivationType.Swish ||
-                             Activation == ActivationType.Mish)
+            double stdDev = Activation is ActivationType.ReLu or ActivationType.Swish or ActivationType.Mish
                 ? Math.Sqrt(2.0 / InputSize)
                 : Math.Sqrt(1.0 / InputSize);
 
@@ -87,7 +81,7 @@ namespace NeuralNetwork
             double[] preAct = new double[OutputSize];
             double[] outputs = new double[OutputSize];
 
-            if (useParallel && OutputSize >= ParallelThreshold)
+            if (useParallel && OutputSize >= PARALLEL_THRESHOLD)
             {
                 Parallel.For(0, OutputSize, i =>
                 {
@@ -144,7 +138,7 @@ namespace NeuralNetwork
             double[] lastInputs,
             double[] lastPreActivations,
             double[] outputGradients,
-            object syncLock = null)
+            object? syncLock = null)
         {
             if (outputGradients == null || outputGradients.Length != OutputSize)
                 throw new ArgumentException($"Expected gradient length {OutputSize}.", nameof(outputGradients));
@@ -165,15 +159,15 @@ namespace NeuralNetwork
                 }
             }
 
-            object lockTarget = syncLock ?? _gradLock;
+            object lockTarget = syncLock ?? GRAD_LOCK;
             lock (lockTarget)
             {
                 for (int i = 0; i < OutputSize; i++)
                 {
-                    _biasGradients[i] += localBiasGrad[i];
+                    BIAS_GRADIENTS[i] += localBiasGrad[i];
                     for (int j = 0; j < InputSize; j++)
                     {
-                        _weightGradients[i, j] += localWeightGrad[i, j];
+                        WEIGHT_GRADIENTS[i, j] += localWeightGrad[i, j];
                     }
                 }
             }
@@ -183,16 +177,16 @@ namespace NeuralNetwork
 
         public void ResetOptimizerState()
         {
-            Array.Clear(_mWeights, 0, _mWeights.Length);
-            Array.Clear(_vWeights, 0, _vWeights.Length);
-            Array.Clear(_mBiases, 0, _mBiases.Length);
-            Array.Clear(_vBiases, 0, _vBiases.Length);
+            Array.Clear(M_WEIGHTS, 0, M_WEIGHTS.Length);
+            Array.Clear(V_WEIGHTS, 0, V_WEIGHTS.Length);
+            Array.Clear(M_BIASES, 0, M_BIASES.Length);
+            Array.Clear(V_BIASES, 0, V_BIASES.Length);
         }
 
         public void ApplyGradients(
             double learningRate,
             int batchSize,
-            OptimizerType optimizer = OptimizerType.SGD,
+            OptimizerType optimizer = OptimizerType.Sgd,
             long timeStep = 1,
             double beta1 = 0.9,
             double beta2 = 0.999,
@@ -201,16 +195,16 @@ namespace NeuralNetwork
         {
             switch (optimizer)
             {
-                case OptimizerType.SGD:
+                case OptimizerType.Sgd:
                     ApplySgd(learningRate, batchSize, weightDecay);
                     break;
-                case OptimizerType.SGDMomentum:
+                case OptimizerType.SgdMomentum:
                     ApplyMomentum(learningRate, batchSize, beta1, weightDecay);
                     break;
                 case OptimizerType.Nesterov:
                     ApplyNesterov(learningRate, batchSize, beta1, weightDecay);
                     break;
-                case OptimizerType.RMSprop:
+                case OptimizerType.RmSprop:
                     ApplyRmsprop(learningRate, batchSize, beta2, epsilon, weightDecay);
                     break;
                 case OptimizerType.Adam:
@@ -229,14 +223,14 @@ namespace NeuralNetwork
             double invBatch = 1.0 / batchSize;
             for (int i = 0; i < OutputSize; i++)
             {
-                double gBias = _biasGradients[i] * invBatch;
-                _biasGradients[i] = 0.0;
+                double gBias = BIAS_GRADIENTS[i] * invBatch;
+                BIAS_GRADIENTS[i] = 0.0;
                 Biases[i] -= learningRate * gBias;
 
                 for (int j = 0; j < InputSize; j++)
                 {
-                    double gWeight = _weightGradients[i, j] * invBatch;
-                    _weightGradients[i, j] = 0.0;
+                    double gWeight = WEIGHT_GRADIENTS[i, j] * invBatch;
+                    WEIGHT_GRADIENTS[i, j] = 0.0;
                     if (weightDecay > 0.0) gWeight += weightDecay * Weights[i, j];
                     Weights[i, j] -= learningRate * gWeight;
                 }
@@ -248,19 +242,19 @@ namespace NeuralNetwork
             double invBatch = 1.0 / batchSize;
             for (int i = 0; i < OutputSize; i++)
             {
-                double gBias = _biasGradients[i] * invBatch;
-                _biasGradients[i] = 0.0;
-                double vb = momentum * _vBiases[i] + gBias;
-                _vBiases[i] = vb;
+                double gBias = BIAS_GRADIENTS[i] * invBatch;
+                BIAS_GRADIENTS[i] = 0.0;
+                double vb = momentum * V_BIASES[i] + gBias;
+                V_BIASES[i] = vb;
                 Biases[i] -= learningRate * vb;
 
                 for (int j = 0; j < InputSize; j++)
                 {
-                    double gWeight = _weightGradients[i, j] * invBatch;
-                    _weightGradients[i, j] = 0.0;
+                    double gWeight = WEIGHT_GRADIENTS[i, j] * invBatch;
+                    WEIGHT_GRADIENTS[i, j] = 0.0;
                     if (weightDecay > 0.0) gWeight += weightDecay * Weights[i, j];
-                    double vw = momentum * _vWeights[i, j] + gWeight;
-                    _vWeights[i, j] = vw;
+                    double vw = momentum * V_WEIGHTS[i, j] + gWeight;
+                    V_WEIGHTS[i, j] = vw;
                     Weights[i, j] -= learningRate * vw;
                 }
             }
@@ -271,19 +265,19 @@ namespace NeuralNetwork
             double invBatch = 1.0 / batchSize;
             for (int i = 0; i < OutputSize; i++)
             {
-                double gBias = _biasGradients[i] * invBatch;
-                _biasGradients[i] = 0.0;
-                double vb = momentum * _vBiases[i] + gBias;
-                _vBiases[i] = vb;
+                double gBias = BIAS_GRADIENTS[i] * invBatch;
+                BIAS_GRADIENTS[i] = 0.0;
+                double vb = momentum * V_BIASES[i] + gBias;
+                V_BIASES[i] = vb;
                 Biases[i] -= learningRate * (gBias + momentum * vb);
 
                 for (int j = 0; j < InputSize; j++)
                 {
-                    double gWeight = _weightGradients[i, j] * invBatch;
-                    _weightGradients[i, j] = 0.0;
+                    double gWeight = WEIGHT_GRADIENTS[i, j] * invBatch;
+                    WEIGHT_GRADIENTS[i, j] = 0.0;
                     if (weightDecay > 0.0) gWeight += weightDecay * Weights[i, j];
-                    double vw = momentum * _vWeights[i, j] + gWeight;
-                    _vWeights[i, j] = vw;
+                    double vw = momentum * V_WEIGHTS[i, j] + gWeight;
+                    V_WEIGHTS[i, j] = vw;
                     Weights[i, j] -= learningRate * (gWeight + momentum * vw);
                 }
             }
@@ -295,19 +289,19 @@ namespace NeuralNetwork
             double oneMinusAlpha = 1.0 - alpha;
             for (int i = 0; i < OutputSize; i++)
             {
-                double gBias = _biasGradients[i] * invBatch;
-                _biasGradients[i] = 0.0;
-                double sb = alpha * _vBiases[i] + oneMinusAlpha * (gBias * gBias);
-                _vBiases[i] = sb;
+                double gBias = BIAS_GRADIENTS[i] * invBatch;
+                BIAS_GRADIENTS[i] = 0.0;
+                double sb = alpha * V_BIASES[i] + oneMinusAlpha * (gBias * gBias);
+                V_BIASES[i] = sb;
                 Biases[i] -= learningRate * gBias / (Math.Sqrt(sb) + epsilon);
 
                 for (int j = 0; j < InputSize; j++)
                 {
-                    double gWeight = _weightGradients[i, j] * invBatch;
-                    _weightGradients[i, j] = 0.0;
+                    double gWeight = WEIGHT_GRADIENTS[i, j] * invBatch;
+                    WEIGHT_GRADIENTS[i, j] = 0.0;
                     if (weightDecay > 0.0) gWeight += weightDecay * Weights[i, j];
-                    double sw = alpha * _vWeights[i, j] + oneMinusAlpha * (gWeight * gWeight);
-                    _vWeights[i, j] = sw;
+                    double sw = alpha * V_WEIGHTS[i, j] + oneMinusAlpha * (gWeight * gWeight);
+                    V_WEIGHTS[i, j] = sw;
                     Weights[i, j] -= learningRate * gWeight / (Math.Sqrt(sw) + epsilon);
                 }
             }
@@ -334,18 +328,18 @@ namespace NeuralNetwork
 
             for (int i = 0; i < OutputSize; i++)
             {
-                double gBias = _biasGradients[i] * invBatch;
-                _biasGradients[i] = 0.0;
-                double mb = beta1 * _mBiases[i] + oneMinusBeta1 * gBias;
-                double vb = beta2 * _vBiases[i] + oneMinusBeta2 * (gBias * gBias);
-                _mBiases[i] = mb;
-                _vBiases[i] = vb;
+                double gBias = BIAS_GRADIENTS[i] * invBatch;
+                BIAS_GRADIENTS[i] = 0.0;
+                double mb = beta1 * M_BIASES[i] + oneMinusBeta1 * gBias;
+                double vb = beta2 * V_BIASES[i] + oneMinusBeta2 * (gBias * gBias);
+                M_BIASES[i] = mb;
+                V_BIASES[i] = vb;
                 Biases[i] -= stepSize * mb / (Math.Sqrt(vb) + epsilon);
 
                 for (int j = 0; j < InputSize; j++)
                 {
-                    double gWeight = _weightGradients[i, j] * invBatch;
-                    _weightGradients[i, j] = 0.0;
+                    double gWeight = WEIGHT_GRADIENTS[i, j] * invBatch;
+                    WEIGHT_GRADIENTS[i, j] = 0.0;
 
                     double w = Weights[i, j];
                     if (decoupledWeightDecay)
@@ -357,10 +351,10 @@ namespace NeuralNetwork
                         gWeight += weightDecay * w;
                     }
 
-                    double mw = beta1 * _mWeights[i, j] + oneMinusBeta1 * gWeight;
-                    double vw = beta2 * _vWeights[i, j] + oneMinusBeta2 * (gWeight * gWeight);
-                    _mWeights[i, j] = mw;
-                    _vWeights[i, j] = vw;
+                    double mw = beta1 * M_WEIGHTS[i, j] + oneMinusBeta1 * gWeight;
+                    double vw = beta2 * V_WEIGHTS[i, j] + oneMinusBeta2 * (gWeight * gWeight);
+                    M_WEIGHTS[i, j] = mw;
+                    V_WEIGHTS[i, j] = vw;
                     Weights[i, j] = w - stepSize * mw / (Math.Sqrt(vw) + epsilon);
                 }
             }
@@ -394,7 +388,7 @@ namespace NeuralNetwork
             int outputSize = reader.ReadInt32();
             ActivationType activation = (ActivationType)reader.ReadInt32();
 
-            DenseLayer layer = new DenseLayer(inputSize, outputSize, activation);
+            DenseLayer layer = new(inputSize, outputSize, activation);
             for (int i = 0; i < outputSize; i++)
             {
                 layer.Biases[i] = reader.ReadDouble();

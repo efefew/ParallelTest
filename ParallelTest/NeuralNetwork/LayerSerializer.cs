@@ -1,5 +1,3 @@
-using System.IO;
-
 namespace NeuralNetwork
 {
     internal static class LayerSerializer

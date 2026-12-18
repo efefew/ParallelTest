@@ -13,7 +13,7 @@ internal class MatlabOptimizationExample
         double[] lb = { 0.0, 0.0 };
 
         // 4. Настройки
-        var options = new OptimizationOptions
+        OptimizationOptions options = new OptimizationOptions
         {
             Algorithm = "interior-point",
             Display = "final"

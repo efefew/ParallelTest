@@ -1,29 +1,16 @@
-using System;
-using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
 using ClosedXML.Excel;
 
 namespace Excel
 {
-    public sealed class DatasetLoadResult
+    public sealed class DatasetLoadResult(double[][] inputs, double[][] targets, int inputCount, int outputCount)
     {
-        public double[][] Inputs { get; }
-        public double[][] Targets { get; }
+        public double[][] Inputs { get; } = inputs ?? throw new ArgumentNullException(nameof(inputs));
+        public double[][] Targets { get; } = targets ?? throw new ArgumentNullException(nameof(targets));
         public int SampleCount => Inputs.Length;
-        public int InputCount { get; }
-        public int OutputCount { get; }
-
-        public DatasetLoadResult(double[][] inputs, double[][] targets, int inputCount, int outputCount)
-        {
-            Inputs = inputs ?? throw new ArgumentNullException(nameof(inputs));
-            Targets = targets ?? throw new ArgumentNullException(nameof(targets));
-            InputCount = inputCount;
-            OutputCount = outputCount;
-        }
+        public int InputCount { get; } = inputCount;
+        public int OutputCount { get; } = outputCount;
 
         /// <summary>
         /// Детерминированно перемешивает выборку алгоритмом Фишера — Йетса (сохраняя соответствие Inputs[i] и Targets[i])
@@ -31,7 +18,7 @@ namespace Excel
         /// </summary>
         public (DatasetLoadResult Train, DatasetLoadResult Test) ShuffleAndSplit(double testRatio = 0.2, int seed = 42)
         {
-            if (testRatio <= 0.0 || testRatio >= 1.0)
+            if (testRatio is <= 0.0 or >= 1.0)
                 throw new ArgumentOutOfRangeException(nameof(testRatio), "Доля тестовой выборки должна быть строго между 0 и 1.");
 
             int total = SampleCount;
@@ -45,13 +32,11 @@ namespace Excel
             for (int i = 0; i < total; i++)
                 indices[i] = i;
 
-            Random rng = new Random(seed);
+            Random rng = new(seed);
             for (int i = total - 1; i > 0; i--)
             {
                 int j = rng.Next(i + 1);
-                int temp = indices[i];
-                indices[i] = indices[j];
-                indices[j] = temp;
+                (indices[i], indices[j]) = (indices[j], indices[i]);
             }
 
             double[][] trainInputs = new double[trainCount][];
@@ -81,8 +66,8 @@ namespace Excel
 
     public static class ExcelDataLoader
     {
-        private static readonly DateTime ExcelEpoch1900 = new DateTime(1899, 12, 30);
-        private static readonly CultureInfo RuCulture = CultureInfo.GetCultureInfo("ru-RU");
+        private static readonly DateTime EXCEL_EPOCH1900 = new(1899, 12, 30);
+        private static readonly CultureInfo RU_CULTURE = CultureInfo.GetCultureInfo("ru-RU");
 
         /// <summary>
         /// Загружает обучающую выборку из файла Excel (.xlsx) с отображением прогресса.
@@ -117,8 +102,8 @@ namespace Excel
             if (!File.Exists(filePath))
                 throw new FileNotFoundException($"Файл Excel не найден: {filePath}", filePath);
 
-            using (FileStream stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, bufferSize: 131072))
-            using (XLWorkbook workbook = new XLWorkbook(stream))
+            using (FileStream stream = new(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, bufferSize: 131072))
+            using (XLWorkbook workbook = new(stream))
             {
                 if (worksheetIndex > workbook.Worksheets.Count)
                     throw new ArgumentOutOfRangeException(nameof(worksheetIndex), $"В книге всего листов: {workbook.Worksheets.Count}.");
@@ -138,8 +123,8 @@ namespace Excel
                     : lastExcelRow;
 
                 long totalRowsToProcess = Math.Max(0, lastTargetExcelRow - firstTargetExcelRow + 1);
-                List<double[]> inputsList = new List<double[]>((int)Math.Min(int.MaxValue, totalRowsToProcess));
-                List<double[]> targetsList = new List<double[]>((int)Math.Min(int.MaxValue, totalRowsToProcess));
+                List<double[]> inputsList = new((int)Math.Min(int.MaxValue, totalRowsToProcess));
+                List<double[]> targetsList = new((int)Math.Min(int.MaxValue, totalRowsToProcess));
 
                 long processedRows = 0;
                 for (int row = firstTargetExcelRow; row <= lastTargetExcelRow; row++)
@@ -151,7 +136,7 @@ namespace Excel
                         continue;
 
                     double[] inputRow = new double[inputColumnsCount];
-                    List<double> outputRow = new List<double>(outputColumnsCount);
+                    List<double> outputRow = new(outputColumnsCount);
 
                     for (int i = 0; i < inputColumnsCount; i++)
                     {
@@ -187,22 +172,14 @@ namespace Excel
             }
         }
 
-        private sealed class CsvLineBatch
+        private sealed class CsvLineBatch(string[] lines, int[] physicalLineNumbers, int count, long bytesAfterBatch)
         {
-            public readonly string[] Lines;
-            public readonly int[] PhysicalLineNumbers;
-            public readonly int Count;
-            public readonly long BytesAfterBatch;
+            public readonly string[] LINES = lines;
+            public readonly int[] PHYSICAL_LINE_NUMBERS = physicalLineNumbers;
+            public readonly int COUNT = count;
+            public readonly long BYTES_AFTER_BATCH = bytesAfterBatch;
             public double[][] Inputs;
             public double[][] Targets;
-
-            public CsvLineBatch(string[] lines, int[] physicalLineNumbers, int count, long bytesAfterBatch)
-            {
-                Lines = lines;
-                PhysicalLineNumbers = physicalLineNumbers;
-                Count = count;
-                BytesAfterBatch = bytesAfterBatch;
-            }
         }
 
         /// <summary>
@@ -217,7 +194,7 @@ namespace Excel
             int? endRow = null,
             bool hasHeader = true,
             char delimiter = ';',
-            Action<long, long> onProgress = null)
+            Action<long, long>? onProgress = null)
         {
             if (string.IsNullOrWhiteSpace(filePath))
                 throw new ArgumentException("Путь к файлу не может быть пустым.", nameof(filePath));
@@ -239,19 +216,19 @@ namespace Excel
                 ? Math.Max(16, endRow.Value - startRow + 1)
                 : (int)Math.Min(10_000_000L, Math.Max(1024L, totalBytes / 70L));
 
-            List<double[]> inputsList = new List<double[]>(estimatedRows);
-            List<double[]> targetsList = new List<double[]>(estimatedRows);
+            List<double[]> inputsList = new(estimatedRows);
+            List<double[]> targetsList = new(estimatedRows);
 
-            const int batchSize = 16384;
+            const int BATCH_SIZE = 16384;
             int maxInFlightBatches = Math.Max(2, Environment.ProcessorCount * 2);
 
-            Queue<Task<CsvLineBatch>> inFlight = new Queue<Task<CsvLineBatch>>(maxInFlightBatches);
+            Queue<Task<CsvLineBatch>> inFlight = new(maxInFlightBatches);
             int actualOutputCount = -1;
 
             void DrainCompletedBatch(Task<CsvLineBatch> completedTask)
             {
                 CsvLineBatch parsed = completedTask.GetAwaiter().GetResult();
-                for (int i = 0; i < parsed.Count; i++)
+                for (int i = 0; i < parsed.COUNT; i++)
                 {
                     double[] targetRow = parsed.Targets[i];
                     if (actualOutputCount < 0)
@@ -261,34 +238,33 @@ namespace Excel
                     else if (targetRow.Length != actualOutputCount)
                     {
                         throw new InvalidDataException(
-                            $"Строка {parsed.PhysicalLineNumbers[i]}: длина выходного вектора ({targetRow.Length}) отличается от первой загруженной записи ({actualOutputCount}).");
+                            $"Строка {parsed.PHYSICAL_LINE_NUMBERS[i]}: длина выходного вектора ({targetRow.Length}) отличается от первой загруженной записи ({actualOutputCount}).");
                     }
 
                     inputsList.Add(parsed.Inputs[i]);
                     targetsList.Add(targetRow);
                 }
 
-                onProgress?.Invoke(parsed.BytesAfterBatch, totalBytes);
+                onProgress?.Invoke(parsed.BYTES_AFTER_BATCH, totalBytes);
             }
 
-            using (FileStream fs = new FileStream(
+            using (FileStream fs = new(
                 filePath,
                 FileMode.Open,
                 FileAccess.Read,
                 FileShare.ReadWrite,
                 bufferSize: 524288,
                 options: FileOptions.SequentialScan))
-            using (StreamReader reader = new StreamReader(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 524288))
+            using (StreamReader reader = new(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 524288))
             {
                 int physicalLineNumber = 0;
                 int dataRowIndex = -1;
 
-                string[] batchLines = new string[batchSize];
-                int[] batchLineNums = new int[batchSize];
+                string[] batchLines = new string[BATCH_SIZE];
+                int[] batchLineNums = new int[BATCH_SIZE];
                 int batchCount = 0;
 
-                string line;
-                while ((line = reader.ReadLine()) != null)
+                while (reader.ReadLine() is { } line)
                 {
                     physicalLineNumber++;
 
@@ -310,9 +286,9 @@ namespace Excel
                     batchLineNums[batchCount] = physicalLineNumber;
                     batchCount++;
 
-                    if (batchCount == batchSize)
+                    if (batchCount == BATCH_SIZE)
                     {
-                        CsvLineBatch batch = new CsvLineBatch(batchLines, batchLineNums, batchCount, fs.Position);
+                        CsvLineBatch batch = new(batchLines, batchLineNums, batchCount, fs.Position);
                         inFlight.Enqueue(Task.Run(() => ParseBatchWorker(batch, delimiter, inputColumnsCount, outputColumnsCount, totalExpectedColumns)));
 
                         if (inFlight.Count >= maxInFlightBatches)
@@ -320,15 +296,15 @@ namespace Excel
                             DrainCompletedBatch(inFlight.Dequeue());
                         }
 
-                        batchLines = new string[batchSize];
-                        batchLineNums = new int[batchSize];
+                        batchLines = new string[BATCH_SIZE];
+                        batchLineNums = new int[BATCH_SIZE];
                         batchCount = 0;
                     }
                 }
 
                 if (batchCount > 0)
                 {
-                    CsvLineBatch lastBatch = new CsvLineBatch(batchLines, batchLineNums, batchCount, fs.Position);
+                    CsvLineBatch lastBatch = new(batchLines, batchLineNums, batchCount, fs.Position);
                     inFlight.Enqueue(Task.Run(() => ParseBatchWorker(lastBatch, delimiter, inputColumnsCount, outputColumnsCount, totalExpectedColumns)));
                 }
 
@@ -357,10 +333,10 @@ namespace Excel
             int outputColumnsCount,
             int totalExpectedColumns)
         {
-            int count = batch.Count;
+            int count = batch.COUNT;
             double[][] inputs = new double[count][];
             double[][] targets = new double[count][];
-            List<double> outputBuffer = new List<double>(outputColumnsCount * 4);
+            List<double> outputBuffer = new(outputColumnsCount * 4);
 
             for (int i = 0; i < count; i++)
             {
@@ -368,12 +344,11 @@ namespace Excel
                 outputBuffer.Clear();
 
                 ParseCsvLineSpan(
-                    batch.Lines[i].AsSpan(),
+                    batch.LINES[i].AsSpan(),
                     delimiter,
                     inputColumnsCount,
-                    outputColumnsCount,
                     totalExpectedColumns,
-                    batch.PhysicalLineNumbers[i],
+                    batch.PHYSICAL_LINE_NUMBERS[i],
                     inputRow,
                     outputBuffer);
 
@@ -381,7 +356,7 @@ namespace Excel
                 targets[i] = outputBuffer.ToArray();
 
                 // Освобождаем ссылку на исходную строку, чтобы GC мог сразу собирать память
-                batch.Lines[i] = null;
+                batch.LINES[i] = null;
             }
 
             batch.Inputs = inputs;
@@ -393,7 +368,6 @@ namespace Excel
             ReadOnlySpan<char> line,
             char delimiter,
             int inputColumnsCount,
-            int outputColumnsCount,
             int totalExpectedColumns,
             int physicalLineNumber,
             double[] inputRow,
@@ -519,7 +493,7 @@ namespace Excel
             if (double.TryParse(cleaned, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out result))
                 return true;
 
-            if (double.TryParse(cleaned, NumberStyles.Float | NumberStyles.AllowThousands, RuCulture, out result))
+            if (double.TryParse(cleaned, NumberStyles.Float | NumberStyles.AllowThousands, RU_CULTURE, out result))
                 return true;
 
             return false;
@@ -564,7 +538,7 @@ namespace Excel
             if (cell.IsEmpty())
                 throw new InvalidDataException($"Пустая ячейка в строке {row}, столбце {col}.");
 
-            if (cell.DataType == XLDataType.DateTime || cell.DataType == XLDataType.Number)
+            if (cell.DataType is XLDataType.DateTime or XLDataType.Number)
             {
                 targetBuffer.Add(ReadCellAsDouble(cell, row, col));
                 return;
@@ -574,27 +548,27 @@ namespace Excel
             ParseVectorOrScalarSpan(rawText.AsSpan(), row, col, targetBuffer);
         }
 
-        private static double RecoverNumberFromCorruptedDate(DateTime dt, string numberFormat)
+        private static double RecoverNumberFromCorruptedDate(DateTime dt, string? numberFormat)
         {
             string fmt = (numberFormat ?? string.Empty).ToLowerInvariant();
-            bool hasDay = fmt.Contains("d");
-            bool hasMonth = fmt.Contains("m");
-            bool hasYear = fmt.Contains("y");
+            bool hasDay = fmt.Contains('d');
+            bool hasMonth = fmt.Contains('m');
+            bool hasYear = fmt.Contains('y');
 
             if (!hasDay && hasMonth && hasYear)
             {
                 int yearTwoDigits = dt.Year % 100;
-                int integerPart = (dt.Month == 6 && dt.Day == 1) ? 0 : dt.Month;
+                int integerPart = dt is { Month: 6, Day: 1 } ? 0 : dt.Month;
                 string reconstructed = $"{integerPart}.{yearTwoDigits:D2}";
-                if (double.TryParse(reconstructed, NumberStyles.Float, CultureInfo.InvariantCulture, out double valMY))
-                    return valMY;
+                if (double.TryParse(reconstructed, NumberStyles.Float, CultureInfo.InvariantCulture, out double valMy))
+                    return valMy;
             }
 
             string dayMonthStr = $"{dt.Day}.{dt.Month}";
-            if (double.TryParse(dayMonthStr, NumberStyles.Float, CultureInfo.InvariantCulture, out double valDM))
-                return valDM;
+            if (double.TryParse(dayMonthStr, NumberStyles.Float, CultureInfo.InvariantCulture, out double valDm))
+                return valDm;
 
-            return (dt - ExcelEpoch1900).TotalDays;
+            return (dt - EXCEL_EPOCH1900).TotalDays;
         }
     }
 }

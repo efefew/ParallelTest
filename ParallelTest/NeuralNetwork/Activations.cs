@@ -1,5 +1,3 @@
-using System;
-
 namespace NeuralNetwork
 {
     public enum ActivationType
@@ -7,7 +5,7 @@ namespace NeuralNetwork
         Linear,
         Sigmoid,
         Tanh,
-        ReLU,
+        ReLu,
         Swish,
         Mish
     }
@@ -24,7 +22,7 @@ namespace NeuralNetwork
                     return Sigmoid(x);
                 case ActivationType.Tanh:
                     return Math.Tanh(x);
-                case ActivationType.ReLU:
+                case ActivationType.ReLu:
                     return x > 0.0 ? x : 0.0;
                 case ActivationType.Swish:
                     return Swish(x);
@@ -47,7 +45,7 @@ namespace NeuralNetwork
                 case ActivationType.Tanh:
                     double t = Math.Tanh(x);
                     return 1.0 - t * t;
-                case ActivationType.ReLU:
+                case ActivationType.ReLu:
                     return x > 0.0 ? 1.0 : 0.0;
                 case ActivationType.Swish:
                     return SwishDerivative(x);
@@ -72,7 +70,7 @@ namespace NeuralNetwork
             }
         }
 
-        private static double Log1p(double x)
+        private static double Log1P(double x)
         {
             if (Math.Abs(x) < 1e-4)
             {
@@ -85,7 +83,7 @@ namespace NeuralNetwork
         {
             if (x > 20.0) return x;
             if (x < -20.0) return Math.Exp(x);
-            return Log1p(Math.Exp(x));
+            return Log1P(Math.Exp(x));
         }
 
         public static double Swish(double x)

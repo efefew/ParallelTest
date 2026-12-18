@@ -1,6 +1,5 @@
 ﻿namespace HenSQP
 {
-    using Accord;
     using Accord.Math.Optimization;
     public class HenOptimization(HenOptimizationData data)
     {
@@ -76,11 +75,11 @@
         private double HEN_criteriy_EBST(double[] x)
         {
             double heatLoadRecuperator = x[0];
-            double subHotT = MILP.GetSubTemperature(_data.HotPoint, heatLoadRecuperator, false);
-            double subColdT = MILP.GetSubTemperature(_data.ColdPoint, heatLoadRecuperator, true);
+            double subHotT = Milp.GetSubTemperature(_data.HotPoint, heatLoadRecuperator, false);
+            double subColdT = Milp.GetSubTemperature(_data.ColdPoint, heatLoadRecuperator, true);
 
-            _data.Ebst.CalculateCooler(_data.Milp.ColdExternalUtilities[MILP.ID_COOLER], _data.HotPoint, heatLoadRecuperator);
-            _data.Ebst.CalculateHeater(_data.Milp.HotExternalUtilities[MILP.ID_HEATER], _data.ColdPoint, heatLoadRecuperator);
+            _data.Ebst.CalculateCooler(_data.Milp.ColdExternalUtilities[Milp.ID_COOLER], _data.HotPoint, heatLoadRecuperator);
+            _data.Ebst.CalculateHeater(_data.Milp.HotExternalUtilities[Milp.ID_HEATER], _data.ColdPoint, heatLoadRecuperator);
             _data.Ebst.CalculateRecuperator(subColdT, subHotT, _data.HotPoint, _data.ColdPoint, heatLoadRecuperator);
 
             return _data.Ebst.GetSummCost();
@@ -97,7 +96,7 @@
             // Было: Thin - tCoutm - delTij >= 0  ==>  Стало: delTij - (Thin - tCoutm) <= 0
             constraints.Add(new NonlinearConstraint(nVars, x =>
             {
-                double subColdT = MILP.GetSubTemperature(_data.ColdPoint, x[0], true);
+                double subColdT = Milp.GetSubTemperature(_data.ColdPoint, x[0], true);
                 return _data.Milp.Ebst.MinDeltaT - (_data.HotPoint.TemperatureIn - subColdT);
             }));
 
@@ -105,7 +104,7 @@
             // Было: tHoutm - Tcin - delTij >= 0  ==>  Стало: delTij - (tHoutm - Tcin) <= 0
             constraints.Add(new NonlinearConstraint(nVars, x =>
             {
-                double subHotT = MILP.GetSubTemperature(_data.HotPoint, x[0], false);
+                double subHotT = Milp.GetSubTemperature(_data.HotPoint, x[0], false);
                 return _data.Milp.Ebst.MinDeltaT - (subHotT - _data.ColdPoint.TemperatureIn);
             }));
 
@@ -113,15 +112,15 @@
             // Было: Tout_h - subColdT - delTij >= 0  ==>  Стало: delTij - (Tout_h - subColdT) <= 0
             constraints.Add(new NonlinearConstraint(nVars, x =>
             {
-                double subColdT = MILP.GetSubTemperature(_data.ColdPoint, x[0], true);
-                return _data.Milp.Ebst.MinDeltaT - (_data.Milp.HotExternalUtilities[MILP.ID_HEATER].TemperatureOut - subColdT);
+                double subColdT = Milp.GetSubTemperature(_data.ColdPoint, x[0], true);
+                return _data.Milp.Ebst.MinDeltaT - (_data.Milp.HotExternalUtilities[Milp.ID_HEATER].TemperatureOut - subColdT);
             }));
 
             // 4. Ограничение R2: Напор на входе в нагреватель
             // Было: Tin_h - Tcout - delTij >= 0  ==>  Стало: delTij - (Tin_h - Tcout) <= 0
             constraints.Add(new NonlinearConstraint(nVars, x =>
             {
-                return _data.Milp.Ebst.MinDeltaT - (_data.Milp.HotExternalUtilities[MILP.ID_HEATER].TemperatureIn - _data.ColdPoint.TemperatureOut);
+                return _data.Milp.Ebst.MinDeltaT - (_data.Milp.HotExternalUtilities[Milp.ID_HEATER].TemperatureIn - _data.ColdPoint.TemperatureOut);
             }));
 
             // 5. Ограничение R3: Положительность тепловой нагрузки нагревателя
@@ -129,22 +128,22 @@
             constraints.Add(new NonlinearConstraint(nVars, x =>
             {
                 double dQreb = _data.ColdPoint.HeatLoad - x[0];
-                return ConfigEBST.TOLERANCE_CONSTR - dQreb;
+                return ConfigEbst.TOLERANCE_CONSTR - dQreb;
             }));
 
             // 6. Ограничение C1: Напор на входе в холодильник
             // Было: subHotT - Tout_c - delTij >= 0  ==>  Стало: delTij - (subHotT - Tout_c) <= 0
             constraints.Add(new NonlinearConstraint(nVars, x =>
             {
-                double subHotT = MILP.GetSubTemperature(_data.HotPoint, x[0], false);
-                return _data.Milp.Ebst.MinDeltaT - (subHotT - _data.Milp.ColdExternalUtilities[MILP.ID_COOLER].TemperatureOut);
+                double subHotT = Milp.GetSubTemperature(_data.HotPoint, x[0], false);
+                return _data.Milp.Ebst.MinDeltaT - (subHotT - _data.Milp.ColdExternalUtilities[Milp.ID_COOLER].TemperatureOut);
             }));
 
             // 7. Ограничение C2: Напор на выходе из холодильника
             // Было: Thout - Tin_c - delTij >= 0  ==>  Стало: delTij - (Thout - Tin_c) <= 0
             constraints.Add(new NonlinearConstraint(nVars, x =>
             {
-                return _data.Milp.Ebst.MinDeltaT - (_data.HotPoint.TemperatureOut - _data.Milp.ColdExternalUtilities[MILP.ID_COOLER].TemperatureIn);
+                return _data.Milp.Ebst.MinDeltaT - (_data.HotPoint.TemperatureOut - _data.Milp.ColdExternalUtilities[Milp.ID_COOLER].TemperatureIn);
             }));
 
             // 8. Ограничение C3: Положительность тепловой нагрузки холодильника
@@ -152,7 +151,7 @@
             constraints.Add(new NonlinearConstraint(nVars, x =>
             {
                 double dQcol = _data.HotPoint.HeatLoad - x[0];
-                return ConfigEBST.TOLERANCE_CONSTR - dQcol;
+                return ConfigEbst.TOLERANCE_CONSTR - dQcol;
             }));
         }
     }

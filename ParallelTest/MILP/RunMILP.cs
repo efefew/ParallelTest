@@ -1,15 +1,15 @@
 ﻿using HenSQP;
-using static ConfigEBST;
+using static ConfigEbst;
 
-internal static partial class MILP
+internal static partial class Milp
 {
-    public static double RunParallelCPU(DataMILP data)
+    public static double RunParallelCpu(DataMilp data)
     {
         int hotCount = data.HotStreams.Length;
         int coldCount = data.ColdStreams.Length;
         int totalPairs = hotCount * coldCount;
 
-        object lockObj = new object();
+        object lockObj = new();
         double totalCost = 0;
         //Environment.ProcessorCount
 
@@ -62,7 +62,7 @@ internal static partial class MILP
 
         return totalCost;
     }
-    public static double RunHen(DataMILP data)
+    public static double RunHen(DataMilp data)
     {
         int hotCount = data.HotStreams.Length;
         int coldCount = data.ColdStreams.Length;
@@ -102,13 +102,13 @@ internal static partial class MILP
 
         return totalCost;
     }
-    public static double RunParallelHenCPU(DataMILP data)
+    public static double RunParallelHenCpu(DataMilp data)
     {
         int hotCount = data.HotStreams.Length;
         int coldCount = data.ColdStreams.Length;
         int totalPairs = hotCount * coldCount;
 
-        object lockObj = new object();
+        object lockObj = new();
         double totalCost = 0;
         //Environment.ProcessorCount
 
@@ -158,17 +158,17 @@ internal static partial class MILP
 
         return totalCost;
     }
-    public static double RunParallelFullNotReady(DataMILP data)
+    public static double RunParallelFullNotReady(DataMilp data)
     {
         int hotCount = data.GetHotLength();
         int coldCount = data.GetColdLength();
         EBST[,] ebsts = new EBST[hotCount, coldCount];
-        CalculateEBST(data, ebsts);
+        CalculateEbst(data, ebsts);
         (double summCost, _) = FindMinCost(data, ebsts);
 
         return summCost;
     }
-    private static EBST[,] CalculateEBST(DataMILP data, EBST[,] ebsts)
+    private static EBST[,] CalculateEbst(DataMilp data, EBST[,] ebsts)
     {
         int hotStreamCount = data.HotStreams.Length;
         int coldStreamCount = data.ColdStreams.Length;
@@ -217,7 +217,7 @@ internal static partial class MILP
     /// </summary>
     /// <param name="data">Входящие данные</param>
     /// <returns></returns>
-    public static double Run(DataMILP data)
+    public static double Run(DataMilp data)
     {
         // ЭТАП 2 РЕШЕНИЕ ЗАДАЧИ MILP
         double summCost = 0;
@@ -248,7 +248,7 @@ internal static partial class MILP
     /// <param name="hotPoint">Горячая точка, потенциально, для рекуператора</param>
     /// <param name="coldPoint">Холодная точка, потенциально, для рекуператора</param>
     /// <param name="ebst">Элементарный блок системы теплообмена</param>
-    private static void CalculateOptimalHeatTransfer(DataMILP data, StageInDivision hotPoint, StageInDivision coldPoint,
+    private static void CalculateOptimalHeatTransfer(DataMilp data, StageInDivision hotPoint, StageInDivision coldPoint,
         EBST ebst)
     {
         if (hotPoint.TemperatureIn - coldPoint.TemperatureIn < data.Ebst.MinDeltaT)
@@ -271,7 +271,7 @@ internal static partial class MILP
                 EBST5(coldPoint, ebst, hotPoint);
         }
     }
-    private static double CalculateOptimalHeatTransfer2(DataMILP data, Point p)
+    private static double CalculateOptimalHeatTransfer2(DataMilp data, Point p)
     {
         StageInDivision hotPoint = data.HotStreams[p.HotStream].Divisions[p.HotDivision].Stages[p.HotStage];
         StageInDivision coldPoint = data.ColdStreams[p.ColdStream].Divisions[p.ColdDivision].Stages[p.ColdStage];
@@ -295,12 +295,12 @@ internal static partial class MILP
         }
 
         EBST ebst = new(data.Ebst);
-        HenOptimizationData dataOptimization = new HenOptimizationData(ebst, data, hotPoint, coldPoint);
-        HenOptimization henOptimization = new HenOptimization(dataOptimization);
+        HenOptimizationData dataOptimization = new(ebst, data, hotPoint, coldPoint);
+        HenOptimization henOptimization = new(dataOptimization);
         HenOptimization.OptimResult result = henOptimization.HEN_optim_EBST(heatLoadRecuperator);
         return result.SumEbst;
     }
-    private static EBST CalculateOptimalHeatTransferEbst(DataMILP data, Point p)
+    private static EBST CalculateOptimalHeatTransferEbst(DataMilp data, Point p)
     {
         StageInDivision hotPoint = data.HotStreams[p.HotStream].Divisions[p.HotDivision].Stages[p.HotStage];
         StageInDivision coldPoint = data.ColdStreams[p.ColdStream].Divisions[p.ColdDivision].Stages[p.ColdStage];
@@ -324,8 +324,8 @@ internal static partial class MILP
         }
 
         EBST ebst = new(data.Ebst);
-        HenOptimizationData dataOptimization = new HenOptimizationData(ebst, data, hotPoint, coldPoint);
-        HenOptimization henOptimization = new HenOptimization(dataOptimization);
+        HenOptimizationData dataOptimization = new(ebst, data, hotPoint, coldPoint);
+        HenOptimization henOptimization = new(dataOptimization);
         HenOptimization.OptimResult result = henOptimization.HEN_optim_EBST(heatLoadRecuperator);
         return ebst;
     }
@@ -335,7 +335,7 @@ internal static partial class MILP
     /// <param name="data">Входящие данные</param>
     /// <param name="p">Точка, потенциально, для рекуператора</param>
     /// <returns></returns>
-    private static EBST CalculateOptimalHeatTransfer(DataMILP data, Point p)
+    private static EBST CalculateOptimalHeatTransfer(DataMilp data, Point p)
     {
         StageInDivision hotPoint = data.HotStreams[p.HotStream].Divisions[p.HotDivision].Stages[p.HotStage];
         StageInDivision coldPoint = data.ColdStreams[p.ColdStream].Divisions[p.ColdDivision].Stages[p.ColdStage];

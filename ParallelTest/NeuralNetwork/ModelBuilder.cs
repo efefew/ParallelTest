@@ -2,10 +2,10 @@ namespace NeuralNetwork
 {
     public class ModelBuilder
     {
-        private readonly int _inputSize;
-        private readonly List<Func<int, Random, ILayer>> _layerFactories = new List<Func<int, Random, ILayer>>();
+        private readonly int INPUT_SIZE;
+        private readonly List<Func<int, Random, ILayer>> LAYER_FACTORIES = new();
         private int _seed = 42;
-        private ExecutionDevice _device = ExecutionDevice.CPU;
+        private ExecutionDevice _device = ExecutionDevice.Cpu;
         private double _gpuWorkloadRatio = 0.7;
         /// <summary>
         /// Инициализирует конструктор модели с заданным количеством входных признаков.
@@ -17,7 +17,7 @@ namespace NeuralNetwork
             if (inputSize <= 0)
                 throw new ArgumentOutOfRangeException(nameof(inputSize), "Input size must be positive.");
 
-            _inputSize = inputSize;
+            INPUT_SIZE = inputSize;
         }
         /// <summary>
         /// Задаёт начальное зерно генератора случайных чисел для воспроизводимой инициализации весов.
@@ -39,7 +39,7 @@ namespace NeuralNetwork
         /// <exception cref="ArgumentOutOfRangeException">Если <paramref name="gpuWorkloadRatio"/> находится вне интервала (0, 1).</exception>
         public ModelBuilder WithExecutionDevice(ExecutionDevice device, double gpuWorkloadRatio = 0.7)
         {
-            if (gpuWorkloadRatio <= 0.0 || gpuWorkloadRatio >= 1.0)
+            if (gpuWorkloadRatio is <= 0.0 or >= 1.0)
                 throw new ArgumentOutOfRangeException(nameof(gpuWorkloadRatio), "GPU workload ratio must be between 0 and 1.");
 
             _device = device;
@@ -52,7 +52,7 @@ namespace NeuralNetwork
         /// </summary>
         public ModelBuilder WithParallelExecution(bool enabled = true)
         {
-            _device = enabled ? ExecutionDevice.CPU : ExecutionDevice.None;
+            _device = enabled ? ExecutionDevice.Cpu : ExecutionDevice.None;
             return this;
         }
 
@@ -68,7 +68,7 @@ namespace NeuralNetwork
             if (units <= 0)
                 throw new ArgumentOutOfRangeException(nameof(units), "Layer units must be positive.");
 
-            _layerFactories.Add((inSize, rng) => new DenseLayer(inSize, units, activation, rng));
+            LAYER_FACTORIES.Add((inSize, rng) => new DenseLayer(inSize, units, activation, rng));
             return this;
         }
 
@@ -100,19 +100,19 @@ namespace NeuralNetwork
 
         public ModelBuilder AddDropout(double dropRate = 0.2)
         {
-            _layerFactories.Add((inSize, rng) => new DropoutLayer(inSize, dropRate));
+            LAYER_FACTORIES.Add((inSize, rng) => new DropoutLayer(inSize, dropRate));
             return this;
         }
 
         public ModelBuilder AddBatchNorm(double momentum = 0.9, double epsilon = 1e-5)
         {
-            _layerFactories.Add((inSize, rng) => new BatchNormLayer(inSize, momentum, epsilon));
+            LAYER_FACTORIES.Add((inSize, rng) => new BatchNormLayer(inSize, momentum, epsilon));
             return this;
         }
 
         public ModelBuilder AddLayerNorm(double epsilon = 1e-5)
         {
-            _layerFactories.Add((inSize, rng) => new LayerNormLayer(inSize, epsilon));
+            LAYER_FACTORIES.Add((inSize, rng) => new LayerNormLayer(inSize, epsilon));
             return this;
         }
 
@@ -120,7 +120,7 @@ namespace NeuralNetwork
             ActivationType hiddenActivation = ActivationType.Mish,
             ActivationType outputActivation = ActivationType.Swish)
         {
-            _layerFactories.Add((inSize, rng) => new ResidualLayer(inSize, hiddenActivation, outputActivation, rng));
+            LAYER_FACTORIES.Add((inSize, rng) => new ResidualLayer(inSize, hiddenActivation, outputActivation, rng));
             return this;
         }
         /// <summary>
@@ -130,21 +130,21 @@ namespace NeuralNetwork
         /// <exception cref="InvalidOperationException">Если в модель не добавлено ни одного слоя.</exception>
         public NeuralNet Build()
         {
-            if (_layerFactories.Count == 0)
+            if (LAYER_FACTORIES.Count == 0)
                 throw new InvalidOperationException("Cannot build a model with zero layers.");
 
-            Random random = new Random(_seed);
-            ILayer[] layers = new ILayer[_layerFactories.Count];
-            int currentInputSize = _inputSize;
+            Random random = new(_seed);
+            ILayer[] layers = new ILayer[LAYER_FACTORIES.Count];
+            int currentInputSize = INPUT_SIZE;
 
-            for (int i = 0; i < _layerFactories.Count; i++)
+            for (int i = 0; i < LAYER_FACTORIES.Count; i++)
             {
-                ILayer layer = _layerFactories[i](currentInputSize, random);
+                ILayer layer = LAYER_FACTORIES[i](currentInputSize, random);
                 layers[i] = layer;
                 currentInputSize = layer.OutputSize;
             }
 
-            return new NeuralNet(_inputSize, layers, _device, _seed, _gpuWorkloadRatio);
+            return new NeuralNet(INPUT_SIZE, layers, _device, _seed, _gpuWorkloadRatio);
         }
     }
 }

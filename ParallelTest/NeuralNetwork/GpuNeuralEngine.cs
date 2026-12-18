@@ -1,4 +1,3 @@
-using System;
 using ILGPU;
 using ILGPU.Runtime;
 
@@ -10,32 +9,32 @@ namespace NeuralNetwork
     /// </summary>
     internal sealed class GpuNeuralEngine : IDisposable
     {
-        private readonly Context _context;
-        private readonly Accelerator _accelerator;
-        private readonly object _gpuLock = new object();
+        private readonly Context CONTEXT;
+        private readonly Accelerator ACCELERATOR;
+        private readonly object GPU_LOCK = new();
         private bool _disposed;
 
         // Ядро прямого прохода с сохранением preActivations (Z) и outputs (A)
-        private readonly Action<Index2D, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, int, int, int> _forwardCacheKernel;
+        private readonly Action<Index2D, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, int, int, int> FORWARD_CACHE_KERNEL;
 
         // Ядро ошибки на выходном слое (MSE)
-        private readonly Action<Index2D, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, int> _outputErrorKernel;
+        private readonly Action<Index2D, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, int> OUTPUT_ERROR_KERNEL;
 
         // Ядро умножения градиента на производную активации: delta = gradOut * f'(Z)
-        private readonly Action<Index2D, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, int, int> _applyDerivativeKernel;
+        private readonly Action<Index2D, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, int, int> APPLY_DERIVATIVE_KERNEL;
 
         // Ядро градиентов по весам: dW[i, j] = sum_b(delta[b, i] * input[b, j])
-        private readonly Action<Index2D, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, int, int, int> _weightGradKernel;
+        private readonly Action<Index2D, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, int, int, int> WEIGHT_GRAD_KERNEL;
 
         // Ядро градиентов по смещениям: dB[i] = sum_b(delta[b, i])
-        private readonly Action<Index1D, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, int, int> _biasGradKernel;
+        private readonly Action<Index1D, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, int, int> BIAS_GRAD_KERNEL;
 
         // Ядро распространения градиента на предыдущий слой: dX[b, j] = sum_i(W[i, j] * delta[b, i])
-        private readonly Action<Index2D, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, int, int> _inputGradKernel;
+        private readonly Action<Index2D, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, int, int> INPUT_GRAD_KERNEL;
 
         // Ядра обновления параметров на GPU (поддержка всех 6 оптимизаторов)
-        private readonly Action<Index1D, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, double, double, int, double, double, double, double, double, double> _updateWeightsKernel;
-        private readonly Action<Index1D, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, double, double, int, double, double, double, double> _updateBiasesKernel;
+        private readonly Action<Index1D, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, double, double, int, double, double, double, double, double, double> UPDATE_WEIGHTS_KERNEL;
+        private readonly Action<Index1D, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, ArrayView1D<double, Stride1D.Dense>, double, double, int, double, double, double, double> UPDATE_BIASES_KERNEL;
 
         // Постоянные буферы состояний оптимизатора на GPU для каждого слоя
         private MemoryBuffer1D<double, Stride1D.Dense>[] _gpuWeights;
@@ -47,16 +46,16 @@ namespace NeuralNetwork
         private DenseLayer[] _cachedLayers;
         private long _gpuStep;
 
-        public string AcceleratorName => _accelerator.Name;
-        public AcceleratorType AcceleratorKind => _accelerator.AcceleratorType;
+        public string AcceleratorName => ACCELERATOR.Name;
+        public AcceleratorType AcceleratorKind => ACCELERATOR.AcceleratorType;
 
         public GpuNeuralEngine()
         {
-            _context = Context.Create(builder => builder.Default().EnableAlgorithms());
-            Device preferredDevice = _context.GetPreferredDevice(preferCPU: false);
-            _accelerator = preferredDevice.CreateAccelerator(_context);
+            CONTEXT = Context.Create(builder => builder.Default().EnableAlgorithms());
+            Device preferredDevice = CONTEXT.GetPreferredDevice(preferCPU: false);
+            ACCELERATOR = preferredDevice.CreateAccelerator(CONTEXT);
 
-            _forwardCacheKernel = _accelerator.LoadAutoGroupedStreamKernel<
+            FORWARD_CACHE_KERNEL = ACCELERATOR.LoadAutoGroupedStreamKernel<
                 Index2D,
                 ArrayView1D<double, Stride1D.Dense>,
                 ArrayView1D<double, Stride1D.Dense>,
@@ -65,7 +64,7 @@ namespace NeuralNetwork
                 ArrayView1D<double, Stride1D.Dense>,
                 int, int, int>(ForwardWithCacheKernel);
 
-            _outputErrorKernel = _accelerator.LoadAutoGroupedStreamKernel<
+            OUTPUT_ERROR_KERNEL = ACCELERATOR.LoadAutoGroupedStreamKernel<
                 Index2D,
                 ArrayView1D<double, Stride1D.Dense>,
                 ArrayView1D<double, Stride1D.Dense>,
@@ -73,34 +72,34 @@ namespace NeuralNetwork
                 ArrayView1D<double, Stride1D.Dense>,
                 int>(OutputErrorKernel);
 
-            _applyDerivativeKernel = _accelerator.LoadAutoGroupedStreamKernel<
+            APPLY_DERIVATIVE_KERNEL = ACCELERATOR.LoadAutoGroupedStreamKernel<
                 Index2D,
                 ArrayView1D<double, Stride1D.Dense>,
                 ArrayView1D<double, Stride1D.Dense>,
                 ArrayView1D<double, Stride1D.Dense>,
                 int, int>(ApplyDerivativeKernel);
 
-            _weightGradKernel = _accelerator.LoadAutoGroupedStreamKernel<
+            WEIGHT_GRAD_KERNEL = ACCELERATOR.LoadAutoGroupedStreamKernel<
                 Index2D,
                 ArrayView1D<double, Stride1D.Dense>,
                 ArrayView1D<double, Stride1D.Dense>,
                 ArrayView1D<double, Stride1D.Dense>,
                 int, int, int>(WeightGradKernel);
 
-            _biasGradKernel = _accelerator.LoadAutoGroupedStreamKernel<
+            BIAS_GRAD_KERNEL = ACCELERATOR.LoadAutoGroupedStreamKernel<
                 Index1D,
                 ArrayView1D<double, Stride1D.Dense>,
                 ArrayView1D<double, Stride1D.Dense>,
                 int, int>(BiasGradKernel);
 
-            _inputGradKernel = _accelerator.LoadAutoGroupedStreamKernel<
+            INPUT_GRAD_KERNEL = ACCELERATOR.LoadAutoGroupedStreamKernel<
                 Index2D,
                 ArrayView1D<double, Stride1D.Dense>,
                 ArrayView1D<double, Stride1D.Dense>,
                 ArrayView1D<double, Stride1D.Dense>,
                 int, int>(InputGradKernel);
 
-            _updateWeightsKernel = _accelerator.LoadAutoGroupedStreamKernel<
+            UPDATE_WEIGHTS_KERNEL = ACCELERATOR.LoadAutoGroupedStreamKernel<
                 Index1D,
                 ArrayView1D<double, Stride1D.Dense>,
                 ArrayView1D<double, Stride1D.Dense>,
@@ -108,7 +107,7 @@ namespace NeuralNetwork
                 ArrayView1D<double, Stride1D.Dense>,
                 double, double, int, double, double, double, double, double, double>(UpdateWeightsKernel);
 
-            _updateBiasesKernel = _accelerator.LoadAutoGroupedStreamKernel<
+            UPDATE_BIASES_KERNEL = ACCELERATOR.LoadAutoGroupedStreamKernel<
                 Index1D,
                 ArrayView1D<double, Stride1D.Dense>,
                 ArrayView1D<double, Stride1D.Dense>,
@@ -430,13 +429,13 @@ namespace NeuralNetwork
                 double[] flatW = new double[wLen];
                 Buffer.BlockCopy(layer.Weights, 0, flatW, 0, wLen * sizeof(double));
 
-                _gpuWeights[l] = _accelerator.Allocate1D(flatW);
-                _gpuBiases[l] = _accelerator.Allocate1D(layer.Biases);
+                _gpuWeights[l] = ACCELERATOR.Allocate1D(flatW);
+                _gpuBiases[l] = ACCELERATOR.Allocate1D(layer.Biases);
 
-                _gpuMWeights[l] = _accelerator.Allocate1D<double>(wLen);
-                _gpuVWeights[l] = _accelerator.Allocate1D<double>(wLen);
-                _gpuMBiases[l] = _accelerator.Allocate1D<double>(bLen);
-                _gpuVBiases[l] = _accelerator.Allocate1D<double>(bLen);
+                _gpuMWeights[l] = ACCELERATOR.Allocate1D<double>(wLen);
+                _gpuVWeights[l] = ACCELERATOR.Allocate1D<double>(wLen);
+                _gpuMBiases[l] = ACCELERATOR.Allocate1D<double>(bLen);
+                _gpuVBiases[l] = ACCELERATOR.Allocate1D<double>(bLen);
 
                 _gpuMWeights[l].MemSetToZero();
                 _gpuVWeights[l].MemSetToZero();
@@ -450,12 +449,12 @@ namespace NeuralNetwork
         /// </summary>
         public void SyncWeightsToHost(DenseLayer[] layers)
         {
-            lock (_gpuLock)
+            lock (GPU_LOCK)
             {
                 if (_gpuWeights == null)
                     return;
 
-                _accelerator.Synchronize();
+                ACCELERATOR.Synchronize();
                 for (int l = 0; l < layers.Length; l++)
                 {
                     DenseLayer layer = layers[l];
@@ -470,7 +469,7 @@ namespace NeuralNetwork
 
         public void ResetOptimizerState()
         {
-            lock (_gpuLock)
+            lock (GPU_LOCK)
             {
                 _gpuStep = 0;
                 if (_gpuMWeights == null) return;
@@ -512,16 +511,16 @@ namespace NeuralNetwork
                 Array.Copy(batchTargets[b], 0, flatTargets, b * outSizeLast, outSizeLast);
             }
 
-            lock (_gpuLock)
+            lock (GPU_LOCK)
             {
                 EnsureDeviceModelBuffers(layers);
                 _gpuStep++;
 
-                var dInput = _accelerator.Allocate1D(flatInputs);
-                var dTargets = _accelerator.Allocate1D(flatTargets);
+                MemoryBuffer1D<double, Stride1D.Dense> dInput = ACCELERATOR.Allocate1D(flatInputs);
+                MemoryBuffer1D<double, Stride1D.Dense> dTargets = ACCELERATOR.Allocate1D(flatTargets);
 
-                var dPreActs = new MemoryBuffer1D<double, Stride1D.Dense>[layerCount];
-                var dActs = new MemoryBuffer1D<double, Stride1D.Dense>[layerCount];
+                MemoryBuffer1D<double, Stride1D.Dense>[] dPreActs = new MemoryBuffer1D<double, Stride1D.Dense>[layerCount];
+                MemoryBuffer1D<double, Stride1D.Dense>[] dActs = new MemoryBuffer1D<double, Stride1D.Dense>[layerCount];
 
                 try
                 {
@@ -531,10 +530,10 @@ namespace NeuralNetwork
                         int inSz = layers[l].InputSize;
                         int outSz = layers[l].OutputSize;
 
-                        dPreActs[l] = _accelerator.Allocate1D<double>(batchSize * outSz);
-                        dActs[l] = _accelerator.Allocate1D<double>(batchSize * outSz);
+                        dPreActs[l] = ACCELERATOR.Allocate1D<double>(batchSize * outSz);
+                        dActs[l] = ACCELERATOR.Allocate1D<double>(batchSize * outSz);
 
-                        _forwardCacheKernel(
+                        FORWARD_CACHE_KERNEL(
                             new Index2D(batchSize, outSz),
                             currentIn.View,
                             _gpuWeights[l].View,
@@ -552,10 +551,10 @@ namespace NeuralNetwork
                     double totalLoss = 0.0;
                     MemoryBuffer1D<double, Stride1D.Dense> dGradUpstream;
 
-                    using (var dLosses = _accelerator.Allocate1D<double>(totalOutElems))
+                    using (MemoryBuffer1D<double, Stride1D.Dense> dLosses = ACCELERATOR.Allocate1D<double>(totalOutElems))
                     {
-                        dGradUpstream = _accelerator.Allocate1D<double>(totalOutElems);
-                        _outputErrorKernel(
+                        dGradUpstream = ACCELERATOR.Allocate1D<double>(totalOutElems);
+                        OUTPUT_ERROR_KERNEL(
                             new Index2D(batchSize, outSizeLast),
                             dActs[layerCount - 1].View,
                             dTargets.View,
@@ -578,13 +577,13 @@ namespace NeuralNetwork
                     {
                         int inSz = layers[l].InputSize;
                         int outSz = layers[l].OutputSize;
-                        var layerInputView = (l == 0) ? dInput.View : dActs[l - 1].View;
+                        ArrayView1D<double, Stride1D.Dense> layerInputView = (l == 0) ? dInput.View : dActs[l - 1].View;
 
-                        using (var dDelta = _accelerator.Allocate1D<double>(batchSize * outSz))
-                        using (var dWeightGrads = _accelerator.Allocate1D<double>(outSz * inSz))
-                        using (var dBiasGrads = _accelerator.Allocate1D<double>(outSz))
+                        using (MemoryBuffer1D<double, Stride1D.Dense> dDelta = ACCELERATOR.Allocate1D<double>(batchSize * outSz))
+                        using (MemoryBuffer1D<double, Stride1D.Dense> dWeightGrads = ACCELERATOR.Allocate1D<double>(outSz * inSz))
+                        using (MemoryBuffer1D<double, Stride1D.Dense> dBiasGrads = ACCELERATOR.Allocate1D<double>(outSz))
                         {
-                            _applyDerivativeKernel(
+                            APPLY_DERIVATIVE_KERNEL(
                                 new Index2D(batchSize, outSz),
                                 dGradUpstream.View,
                                 dPreActs[l].View,
@@ -592,7 +591,7 @@ namespace NeuralNetwork
                                 outSz,
                                 (int)layers[l].Activation);
 
-                            _weightGradKernel(
+                            WEIGHT_GRAD_KERNEL(
                                 new Index2D(outSz, inSz),
                                 dDelta.View,
                                 layerInputView,
@@ -601,7 +600,7 @@ namespace NeuralNetwork
                                 inSz,
                                 outSz);
 
-                            _biasGradKernel(
+                            BIAS_GRAD_KERNEL(
                                 outSz,
                                 dDelta.View,
                                 dBiasGrads.View,
@@ -611,8 +610,8 @@ namespace NeuralNetwork
                             MemoryBuffer1D<double, Stride1D.Dense> dNextUpstream = null;
                             if (l > 0)
                             {
-                                dNextUpstream = _accelerator.Allocate1D<double>(batchSize * inSz);
-                                _inputGradKernel(
+                                dNextUpstream = ACCELERATOR.Allocate1D<double>(batchSize * inSz);
+                                INPUT_GRAD_KERNEL(
                                     new Index2D(batchSize, inSz),
                                     _gpuWeights[l].View,
                                     dDelta.View,
@@ -621,7 +620,7 @@ namespace NeuralNetwork
                                     outSz);
                             }
 
-                            _updateWeightsKernel(
+                            UPDATE_WEIGHTS_KERNEL(
                                 outSz * inSz,
                                 _gpuWeights[l].View,
                                 dWeightGrads.View,
@@ -637,7 +636,7 @@ namespace NeuralNetwork
                                 adamStepSize,
                                 adamwDecayFactor);
 
-                            _updateBiasesKernel(
+                            UPDATE_BIASES_KERNEL(
                                 outSz,
                                 _gpuBiases[l].View,
                                 dBiasGrads.View,
@@ -686,7 +685,7 @@ namespace NeuralNetwork
                 Array.Copy(batchInputs[s], 0, flatCurrent, s * firstInputSize, firstInputSize);
             }
 
-            lock (_gpuLock)
+            lock (GPU_LOCK)
             {
                 EnsureDeviceModelBuffers(layers);
 
@@ -695,11 +694,11 @@ namespace NeuralNetwork
                     int inSize = layers[l].InputSize;
                     int outSize = layers[l].OutputSize;
 
-                    using (var dIn = _accelerator.Allocate1D(flatCurrent))
-                    using (var dPre = _accelerator.Allocate1D<double>(sampleCount * outSize))
-                    using (var dOut = _accelerator.Allocate1D<double>(sampleCount * outSize))
+                    using (MemoryBuffer1D<double, Stride1D.Dense> dIn = ACCELERATOR.Allocate1D(flatCurrent))
+                    using (MemoryBuffer1D<double, Stride1D.Dense> dPre = ACCELERATOR.Allocate1D<double>(sampleCount * outSize))
+                    using (MemoryBuffer1D<double, Stride1D.Dense> dOut = ACCELERATOR.Allocate1D<double>(sampleCount * outSize))
                     {
-                        _forwardCacheKernel(
+                        FORWARD_CACHE_KERNEL(
                             new Index2D(sampleCount, outSize),
                             dIn.View,
                             _gpuWeights[l].View,
@@ -710,7 +709,7 @@ namespace NeuralNetwork
                             outSize,
                             (int)layers[l].Activation);
 
-                        _accelerator.Synchronize();
+                        ACCELERATOR.Synchronize();
                         flatCurrent = dOut.GetAsArray1D();
                     }
 
@@ -750,11 +749,11 @@ namespace NeuralNetwork
         {
             if (_disposed) return;
             _disposed = true;
-            lock (_gpuLock)
+            lock (GPU_LOCK)
             {
                 ReleaseDeviceModelBuffers();
-                _accelerator?.Dispose();
-                _context?.Dispose();
+                ACCELERATOR?.Dispose();
+                CONTEXT?.Dispose();
             }
         }
     }

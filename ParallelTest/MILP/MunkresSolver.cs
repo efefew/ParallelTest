@@ -1,7 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-
-public class MunkresSolver
+﻿public class MunkresSolver
 {
     public static (bool[,] assignment, double cost) Solve(double[,] costMat)
     {
@@ -35,11 +32,11 @@ public class MunkresSolver
         }
 
         // Собираем индексы валидных строк и столбцов
-        List<int> rIndices = new List<int>();
+        List<int> rIndices = new();
         for (int r = 0; r < origRows; r++)
             if (validRow[r]) rIndices.Add(r);
 
-        List<int> cIndices = new List<int>();
+        List<int> cIndices = new();
         for (int c = 0; c < origCols; c++)
             if (validCol[c]) cIndices.Add(c);
 
