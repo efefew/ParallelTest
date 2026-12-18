@@ -39,9 +39,16 @@ internal static partial class Program
         DataScaler loadedOutScaler = DataScaler.Load($"target_{modelName}.bin");
 
         int sampleCount = inputs.Length;
-        int outputCount = targets[0].Length;
 
         double[][] normInputs = loadedInScaler.Transform(inputs);
+        double[][] normPreds = CalculateTests(loadedModel, normInputs);
+
+        PreviewTests(targets, loadedOutScaler, sampleCount, normPreds, 5);
+        SaveTest(inputs, targets, normPreds, loadedOutScaler, modelName, ["xArr", "sumArr"]);
+    }
+
+    private static double[][] CalculateTests(NeuralNet loadedModel, double[][] normInputs)
+    {
         double[][] normPreds;
         using (ConsoleProgressBar predictProgress = new ConsoleProgressBar("Расчёт прогнозов"))
         {
@@ -50,13 +57,18 @@ internal static partial class Program
                 onProgress: (current, total) => predictProgress.Report(current, total, showEta: true));
         }
 
+        return normPreds;
+    }
+
+    private static void PreviewTests(double[][] targets, DataScaler loadedOutScaler, int sampleCount, double[][] normPreds, int previewCount)
+    {
+        int outputCount = targets[0].Length;
         double[] sumAbsError = new double[outputCount];
         double[] sumSqError = new double[outputCount];
         double[] maxAbsError = new double[outputCount];
         double[] sumRelErrorPct = new double[outputCount];
         int[] validRelCount = new int[outputCount];
-
-        int previewCount = Math.Min(5, sampleCount);
+        previewCount = Math.Min(5, sampleCount);
         Console.WriteLine($"\n--- Примеры прогнозов (первые {previewCount} из {sampleCount}) ---");
 
         for (int i = 0; i < sampleCount; i++)
@@ -105,8 +117,6 @@ internal static partial class Program
         }
 
         Console.WriteLine($"Общий средний MAE: {(totalMae / outputCount):F4} | Общий MSE: {(totalMse / outputCount):F4}");
-
-        SaveTest(inputs, targets, normPreds, loadedOutScaler, modelName, ["xArr", "sumArr"]);
     }
 
     private static void SaveTest(double[][] inputs, double[][] targets, double[][] normPreds, DataScaler loadedOutScaler, string modelName, string[] outputNames)
@@ -145,15 +155,7 @@ internal static partial class Program
     {
         int countInput = inputs[0].Length;
         int countOutput = targets[0].Length;
-
-        DataScaler inputScaler = new DataScaler(featureCount: countInput, ScalingMode.MinMaxMinusOneToOne);
-        DataScaler targetScaler = new DataScaler(featureCount: countOutput, ScalingMode.MinMaxZeroToOne);
-
-        double[][] scaledInputs = inputScaler.FitTransform(inputs);
-        double[][] scaledTargets = targetScaler.FitTransform(targets);
-
-        inputScaler.Save($"input_{modelName}.bin");
-        targetScaler.Save($"target_{modelName}.bin");
+        GetDataScalers(inputs, targets, modelName, countInput, countOutput, out double[][] scaledInputs, out double[][] scaledTargets);
 
         NeuralNet model = new ModelBuilder(inputSize: countInput)
             .WithSeed(42)
@@ -166,10 +168,11 @@ internal static partial class Program
 
         ModelCheckpoint checkpoint = new ModelCheckpoint(model, modelName);
 
-        int totalEpochs = 80;
-        int batchSize = 2048;
-        double learningRate = 0.002;
+        RunTrain(scaledInputs, scaledTargets, model, checkpoint, 80, 2048, 0.002);
+    }
 
+    private static void RunTrain(double[][] scaledInputs, double[][] scaledTargets, NeuralNet model, ModelCheckpoint checkpoint, int totalEpochs, int batchSize, double learningRate)
+    {
         using (ConsoleProgressBar trainProgress = new ConsoleProgressBar("Обучение модели"))
         {
             model.Fit(
@@ -193,5 +196,16 @@ internal static partial class Program
         }
 
         Console.WriteLine($"Чекпоинт: лучшая модель сохранена на эпохе {checkpoint.BestEpoch} (Best Loss = {checkpoint.BestLoss:F6}, сохранений: {checkpoint.SaveCount}).");
+    }
+
+    private static void GetDataScalers(double[][] inputs, double[][] targets, string modelName, int countInput, int countOutput, out double[][] scaledInputs, out double[][] scaledTargets)
+    {
+        DataScaler inputScaler = new DataScaler(featureCount: countInput, ScalingMode.MinMaxMinusOneToOne);
+        DataScaler targetScaler = new DataScaler(featureCount: countOutput, ScalingMode.MinMaxZeroToOne);
+
+        scaledInputs = inputScaler.FitTransform(inputs);
+        scaledTargets = targetScaler.FitTransform(targets);
+        inputScaler.Save($"input_{modelName}.bin");
+        targetScaler.Save($"target_{modelName}.bin");
     }
 }
