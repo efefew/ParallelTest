@@ -157,7 +157,7 @@ internal static partial class Program
 
         NeuralNet model = new ModelBuilder(inputSize: countInput)
             .WithSeed(42)
-            .WithParallelExecution(true)
+            .WithExecutionDevice(ExecutionDevice.CpuAndGpu)
             .AddMishLayer(128)
             .AddSwishLayer(128)
             .AddSwishLayer(64)
@@ -167,8 +167,8 @@ internal static partial class Program
         ModelCheckpoint checkpoint = new ModelCheckpoint(model, modelName);
 
         int totalEpochs = 80;
-        int batchSize = 512;
-        double learningRate = 0.04;
+        int batchSize = 2048;
+        double learningRate = 0.002;
 
         using (ConsoleProgressBar trainProgress = new ConsoleProgressBar("Обучение модели"))
         {
@@ -187,8 +187,9 @@ internal static partial class Program
                     checkpoint.OnEpochEnd(epoch, loss);
                 },
                 shuffleEachEpoch: true,
+                optimizer: OptimizerType.Adam,
                 seed: 42,
-                minLearningRate: 0.0005);
+                minLearningRate: 0.00005);
         }
 
         Console.WriteLine($"Чекпоинт: лучшая модель сохранена на эпохе {checkpoint.BestEpoch} (Best Loss = {checkpoint.BestLoss:F6}, сохранений: {checkpoint.SaveCount}).");
