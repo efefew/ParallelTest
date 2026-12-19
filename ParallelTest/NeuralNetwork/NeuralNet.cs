@@ -11,7 +11,7 @@ namespace NeuralNetwork
         private GpuNeuralEngine _gpuEngine;
         private bool _gpuUnavailable;
         private bool _gpuWeightsDirty;
-
+        public string Name { get; }
         public int InputSize { get; }
         public int OutputSize => LAYERS[LAYERS.Length - 1].OutputSize;
         public int LayerCount => LAYERS.Length;
@@ -41,6 +41,7 @@ namespace NeuralNetwork
         internal NeuralNet(
             int inputSize,
             ILayer[] layers,
+            string name,
             ExecutionDevice device = ExecutionDevice.Cpu,
             int seed = 42,
             double gpuWorkloadRatio = 0.7)
@@ -50,6 +51,7 @@ namespace NeuralNetwork
             if (layers == null || layers.Length == 0)
                 throw new ArgumentException("Network must contain at least one layer.", nameof(layers));
 
+            Name = name;
             InputSize = inputSize;
             LAYERS = layers;
             _device = device;
@@ -665,7 +667,8 @@ namespace NeuralNetwork
                     : DenseLayer.ReadPayload(reader);
             }
 
-            return new NeuralNet(inputSize, layers, device, baseSeed, gpuRatio);
+            string name = Path.GetFileNameWithoutExtension(filePath);
+            return new NeuralNet(inputSize, layers, name, device, baseSeed, gpuRatio);
         }
 
         public void Dispose()

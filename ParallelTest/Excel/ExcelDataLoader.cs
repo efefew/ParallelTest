@@ -1,10 +1,10 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 using ClosedXML.Excel;
 
 namespace Excel
 {
-    public sealed class DatasetLoadResult(double[][] inputs, double[][] targets, int inputCount, int outputCount)
+    public sealed class Dataset(double[][] inputs, double[][] targets, int inputCount, int outputCount)
     {
         public double[][] Inputs { get; } = inputs ?? throw new ArgumentNullException(nameof(inputs));
         public double[][] Targets { get; } = targets ?? throw new ArgumentNullException(nameof(targets));
@@ -16,7 +16,7 @@ namespace Excel
         /// Детерминированно перемешивает выборку алгоритмом Фишера — Йетса (сохраняя соответствие Inputs[i] и Targets[i])
         /// и делит её на обучающую и тестовую части.
         /// </summary>
-        public (DatasetLoadResult Train, DatasetLoadResult Test) ShuffleAndSplit(double testRatio = 0.2, int seed = 42)
+        public (Dataset Train, Dataset Test) ShuffleAndSplit(double testRatio = 0.2, int seed = 42)
         {
             if (testRatio is <= 0.0 or >= 1.0)
                 throw new ArgumentOutOfRangeException(nameof(testRatio), "Доля тестовой выборки должна быть строго между 0 и 1.");
@@ -58,8 +58,8 @@ namespace Excel
             }
 
             return (
-                new DatasetLoadResult(trainInputs, trainTargets, InputCount, OutputCount),
-                new DatasetLoadResult(testInputs, testTargets, InputCount, OutputCount)
+                new Dataset(trainInputs, trainTargets, InputCount, OutputCount),
+                new Dataset(testInputs, testTargets, InputCount, OutputCount)
             );
         }
     }
@@ -73,7 +73,7 @@ namespace Excel
         /// Загружает обучающую выборку из файла Excel (.xlsx) с отображением прогресса.
         /// Автоматически восстанавливает дробные числа, которые Excel ошибочно преобразовал в даты.
         /// </summary>
-        public static DatasetLoadResult LoadDataset(
+        public static Dataset LoadDataset(
             string filePath,
             int inputColumnsCount,
             int outputColumnsCount,
@@ -163,7 +163,7 @@ namespace Excel
                     throw new InvalidDataException($"Несовпадение длины выходного вектора в строке {firstTargetExcelRow + r}: ожидалось {actualOutputCount}, получено {targetsList[r].Length}.");
             }
 
-            return new DatasetLoadResult(
+            return new Dataset(
                 inputsList.ToArray(),
                 targetsList.ToArray(),
                 inputColumnsCount,
@@ -184,10 +184,11 @@ namespace Excel
         /// Многопоточная высокоскоростная загрузка выборки напрямую из CSV-файла MATLAB.
         /// Читает строки крупными батчами и параллельно парсит их по всем ядрам CPU без лишних аллокаций.
         /// </summary>
-        public static DatasetLoadResult LoadFromCsv(
+        public static Dataset LoadFromCsv(
             string filePath,
             int inputColumnsCount,
             int outputColumnsCount,
+            int shiftOutput = 0,
             int startRow = 0,
             int? endRow = null,
             bool hasHeader = true,
@@ -200,6 +201,8 @@ namespace Excel
                 throw new ArgumentOutOfRangeException(nameof(inputColumnsCount), "Количество входных столбцов должно быть больше 0.");
             if (outputColumnsCount <= 0)
                 throw new ArgumentOutOfRangeException(nameof(outputColumnsCount), "Количество выходных столбцов должно быть больше 0.");
+            if (shiftOutput < 0)
+                throw new ArgumentOutOfRangeException(nameof(shiftOutput), "Сдвиг выходных столбцов не может быть отрицательным.");
             if (startRow < 0)
                 throw new ArgumentOutOfRangeException(nameof(startRow), "Начальная строка должна быть >= 0.");
             if (endRow.HasValue && endRow.Value < startRow)
@@ -207,7 +210,8 @@ namespace Excel
             if (!File.Exists(filePath))
                 throw new FileNotFoundException($"CSV-файл не найден: {filePath}", filePath);
 
-            int totalExpectedColumns = inputColumnsCount + outputColumnsCount;
+            int outputStartColumn = inputColumnsCount + shiftOutput;
+            int totalExpectedColumns = outputStartColumn + outputColumnsCount;
             long totalBytes = new FileInfo(filePath).Length;
 
             int estimatedRows = endRow.HasValue
@@ -287,7 +291,7 @@ namespace Excel
                     if (batchCount == BATCH_SIZE)
                     {
                         CsvLineBatch batch = new(batchLines, batchLineNums, batchCount, fs.Position);
-                        inFlight.Enqueue(Task.Run(() => ParseBatchWorker(batch, delimiter, inputColumnsCount, outputColumnsCount, totalExpectedColumns)));
+                        inFlight.Enqueue(Task.Run(() => ParseBatchWorker(batch, delimiter, inputColumnsCount, outputStartColumn, outputColumnsCount, totalExpectedColumns)));
 
                         if (inFlight.Count >= maxInFlightBatches)
                         {
@@ -303,7 +307,7 @@ namespace Excel
                 if (batchCount > 0)
                 {
                     CsvLineBatch lastBatch = new(batchLines, batchLineNums, batchCount, fs.Position);
-                    inFlight.Enqueue(Task.Run(() => ParseBatchWorker(lastBatch, delimiter, inputColumnsCount, outputColumnsCount, totalExpectedColumns)));
+                    inFlight.Enqueue(Task.Run(() => ParseBatchWorker(lastBatch, delimiter, inputColumnsCount, outputStartColumn, outputColumnsCount, totalExpectedColumns)));
                 }
 
                 while (inFlight.Count > 0)
@@ -317,7 +321,7 @@ namespace Excel
             if (inputsList.Count == 0)
                 throw new InvalidDataException("CSV-файл не содержит строк с данными в указанном диапазоне.");
 
-            return new DatasetLoadResult(
+            return new Dataset(
                 inputsList.ToArray(),
                 targetsList.ToArray(),
                 inputColumnsCount,
@@ -328,6 +332,7 @@ namespace Excel
             CsvLineBatch batch,
             char delimiter,
             int inputColumnsCount,
+            int outputStartColumn,
             int outputColumnsCount,
             int totalExpectedColumns)
         {
@@ -345,6 +350,7 @@ namespace Excel
                     batch.LINES[i].AsSpan(),
                     delimiter,
                     inputColumnsCount,
+                    outputStartColumn,
                     totalExpectedColumns,
                     batch.PHYSICAL_LINE_NUMBERS[i],
                     inputRow,
@@ -366,6 +372,7 @@ namespace Excel
             ReadOnlySpan<char> line,
             char delimiter,
             int inputColumnsCount,
+            int outputStartColumn,
             int totalExpectedColumns,
             int physicalLineNumber,
             double[] inputRow,
@@ -402,16 +409,16 @@ namespace Excel
                 int fieldEnd = pos;
                 pos++;
 
-                ReadOnlySpan<char> fieldSpan = line.Slice(fieldStart, fieldEnd - fieldStart);
-
                 if (colIndex < inputColumnsCount)
                 {
+                    ReadOnlySpan<char> fieldSpan = line.Slice(fieldStart, fieldEnd - fieldStart);
                     if (!TryParseFlexibleDoubleSpan(fieldSpan, out double val))
                         throw new FormatException($"Строка {physicalLineNumber}, столбец {colIndex + 1}: не удалось распознать число '{fieldSpan.ToString()}'.");
                     inputRow[colIndex] = val;
                 }
-                else
+                else if (colIndex >= outputStartColumn)
                 {
+                    ReadOnlySpan<char> fieldSpan = line.Slice(fieldStart, fieldEnd - fieldStart);
                     ParseVectorOrScalarSpan(fieldSpan, physicalLineNumber, colIndex + 1, outputBuffer);
                 }
 
@@ -447,14 +454,14 @@ namespace Excel
 
             while (i < n)
             {
-                while (i < n && (cleaned[i] == ' ' || cleaned[i] == '\t'))
+                while (i < n && (cleaned[i] == ' ' || cleaned[i] == '	'))
                     i++;
 
                 if (i >= n)
                     break;
 
                 int tokenStart = i;
-                while (i < n && cleaned[i] != ' ' && cleaned[i] != '\t')
+                while (i < n && cleaned[i] != ' ' && cleaned[i] != '	')
                     i++;
 
                 ReadOnlySpan<char> token = cleaned.Slice(tokenStart, i - tokenStart);

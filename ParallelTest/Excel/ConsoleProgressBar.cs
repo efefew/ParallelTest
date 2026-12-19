@@ -100,7 +100,7 @@ namespace Excel
 
             if (isFinished)
             {
-                Complete();
+                Complete(timeText, extraInfo, total);
             }
         }
 
@@ -153,11 +153,12 @@ namespace Excel
             return $"{ts.Minutes} м {ts.Seconds:D2} с";
         }
 
-        public void Complete()
+        public void Complete(string timeText, string extraInfo, long total)
         {
             if (_completed)
                 return;
-
+            string extraSegment = string.IsNullOrWhiteSpace(extraInfo) ? string.Empty : $" | {extraInfo}";
+            string status = $"{TITLE}:({total:N0}){extraSegment} | {timeText}";
             _completed = true;
             STOPWATCH.Stop();
 
@@ -172,12 +173,12 @@ namespace Excel
                 }
             }
 
-            Console.WriteLine();
+            Message.Normal();
         }
 
         public void Dispose()
         {
-            Complete();
+            Complete("", "Dispose", 0);
         }
     }
 }

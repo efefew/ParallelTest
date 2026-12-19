@@ -17,15 +17,16 @@ namespace NeuralNetwork
         public int BestEpoch { get; private set; } = -1;
         public int SaveCount { get; private set; }
 
-        public ModelCheckpoint(NeuralNet model, string modelName)
+        public ModelCheckpoint(NeuralNet model)
         {
+            string modelName = model.Name;
             MODEL = model ?? throw new ArgumentNullException(nameof(model));
             if (string.IsNullOrWhiteSpace(modelName))
                 throw new ArgumentException("Имя модели не может быть пустым.", nameof(modelName));
 
-            BEST_MODEL_PATH = $"{modelName}.nn";
-            TEMP_MODEL_PATH = $"{modelName}.nn.tmp";
-            INFO_PATH = $"{modelName}_checkpoint.txt";
+            BEST_MODEL_PATH = $@".\{modelName}\{modelName}.nn";
+            TEMP_MODEL_PATH = $@".\{modelName}\{modelName}.nn.tmp";
+            INFO_PATH = $@".\{modelName}\{modelName}_checkpoint.txt";
         }
 
         /// <summary>

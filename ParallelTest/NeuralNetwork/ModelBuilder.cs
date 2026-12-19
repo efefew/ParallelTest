@@ -7,13 +7,17 @@ namespace NeuralNetwork
         private int _seed = 42;
         private ExecutionDevice _device = ExecutionDevice.Cpu;
         private double _gpuWorkloadRatio = 0.7;
+        public string Name { get; }
+
         /// <summary>
         /// Инициализирует конструктор модели с заданным количеством входных признаков.
         /// </summary>
         /// <param name="inputSize">Количество входных нейронов (признаков).</param>
+        /// <param name="name">Имя модели</param>
         /// <exception cref="ArgumentOutOfRangeException">Если <paramref name="inputSize"/> меньше или равен нулю.</exception>
-        public ModelBuilder(int inputSize)
+        public ModelBuilder(int inputSize, string name)
         {
+            Name = name;
             if (inputSize <= 0)
                 throw new ArgumentOutOfRangeException(nameof(inputSize), "Input size must be positive.");
 
@@ -144,7 +148,7 @@ namespace NeuralNetwork
                 currentInputSize = layer.OutputSize;
             }
 
-            return new NeuralNet(INPUT_SIZE, layers, _device, _seed, _gpuWorkloadRatio);
+            return new NeuralNet(INPUT_SIZE, layers, Name, _device, _seed, _gpuWorkloadRatio);
         }
     }
 }

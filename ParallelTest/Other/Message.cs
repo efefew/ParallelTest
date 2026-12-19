@@ -1,8 +1,17 @@
 ﻿internal static class Message
 {
+    public static void Normal()
+    {
+        Console.WriteLine();
+    }
     public static void Normal(string message)
     {
         Console.WriteLine(message);
+    }
+    public static void Log(string message)
+    {
+        Console.WriteLine(message);
+        Logger.Write(message);
     }
     public static void Warning(string message)
     {
