@@ -579,80 +579,78 @@ namespace NeuralNetwork
                         int outSz = layers[l].OutputSize;
                         ArrayView1D<double, Stride1D.Dense> layerInputView = (l == 0) ? dInput.View : dActs[l - 1].View;
 
-                        using (MemoryBuffer1D<double, Stride1D.Dense> dDelta = ACCELERATOR.Allocate1D<double>(batchSize * outSz))
-                        using (MemoryBuffer1D<double, Stride1D.Dense> dWeightGrads = ACCELERATOR.Allocate1D<double>(outSz * inSz))
-                        using (MemoryBuffer1D<double, Stride1D.Dense> dBiasGrads = ACCELERATOR.Allocate1D<double>(outSz))
-                        {
-                            APPLY_DERIVATIVE_KERNEL(
-                                new Index2D(batchSize, outSz),
-                                dGradUpstream.View,
-                                dPreActs[l].View,
-                                dDelta.View,
-                                outSz,
-                                (int)layers[l].Activation);
+                        using MemoryBuffer1D<double, Stride1D.Dense> dDelta = ACCELERATOR.Allocate1D<double>(batchSize * outSz);
+                        using MemoryBuffer1D<double, Stride1D.Dense> dWeightGrads = ACCELERATOR.Allocate1D<double>(outSz * inSz);
+                        using MemoryBuffer1D<double, Stride1D.Dense> dBiasGrads = ACCELERATOR.Allocate1D<double>(outSz);
+                        APPLY_DERIVATIVE_KERNEL(
+                            new Index2D(batchSize, outSz),
+                            dGradUpstream.View,
+                            dPreActs[l].View,
+                            dDelta.View,
+                            outSz,
+                            (int)layers[l].Activation);
 
-                            WEIGHT_GRAD_KERNEL(
-                                new Index2D(outSz, inSz),
+                        WEIGHT_GRAD_KERNEL(
+                            new Index2D(outSz, inSz),
+                            dDelta.View,
+                            layerInputView,
+                            dWeightGrads.View,
+                            batchSize,
+                            inSz,
+                            outSz);
+
+                        BIAS_GRAD_KERNEL(
+                            outSz,
+                            dDelta.View,
+                            dBiasGrads.View,
+                            batchSize,
+                            outSz);
+
+                        MemoryBuffer1D<double, Stride1D.Dense> dNextUpstream = null;
+                        if (l > 0)
+                        {
+                            dNextUpstream = ACCELERATOR.Allocate1D<double>(batchSize * inSz);
+                            INPUT_GRAD_KERNEL(
+                                new Index2D(batchSize, inSz),
+                                _gpuWeights[l].View,
                                 dDelta.View,
-                                layerInputView,
-                                dWeightGrads.View,
-                                batchSize,
+                                dNextUpstream.View,
                                 inSz,
                                 outSz);
-
-                            BIAS_GRAD_KERNEL(
-                                outSz,
-                                dDelta.View,
-                                dBiasGrads.View,
-                                batchSize,
-                                outSz);
-
-                            MemoryBuffer1D<double, Stride1D.Dense> dNextUpstream = null;
-                            if (l > 0)
-                            {
-                                dNextUpstream = ACCELERATOR.Allocate1D<double>(batchSize * inSz);
-                                INPUT_GRAD_KERNEL(
-                                    new Index2D(batchSize, inSz),
-                                    _gpuWeights[l].View,
-                                    dDelta.View,
-                                    dNextUpstream.View,
-                                    inSz,
-                                    outSz);
-                            }
-
-                            UPDATE_WEIGHTS_KERNEL(
-                                outSz * inSz,
-                                _gpuWeights[l].View,
-                                dWeightGrads.View,
-                                _gpuMWeights[l].View,
-                                _gpuVWeights[l].View,
-                                learningRate,
-                                invBatch,
-                                (int)optimizer,
-                                beta1,
-                                beta2,
-                                epsilon,
-                                weightDecay,
-                                adamStepSize,
-                                adamwDecayFactor);
-
-                            UPDATE_BIASES_KERNEL(
-                                outSz,
-                                _gpuBiases[l].View,
-                                dBiasGrads.View,
-                                _gpuMBiases[l].View,
-                                _gpuVBiases[l].View,
-                                learningRate,
-                                invBatch,
-                                (int)optimizer,
-                                beta1,
-                                beta2,
-                                epsilon,
-                                adamStepSize);
-
-                            dGradUpstream.Dispose();
-                            dGradUpstream = dNextUpstream;
                         }
+
+                        UPDATE_WEIGHTS_KERNEL(
+                            outSz * inSz,
+                            _gpuWeights[l].View,
+                            dWeightGrads.View,
+                            _gpuMWeights[l].View,
+                            _gpuVWeights[l].View,
+                            learningRate,
+                            invBatch,
+                            (int)optimizer,
+                            beta1,
+                            beta2,
+                            epsilon,
+                            weightDecay,
+                            adamStepSize,
+                            adamwDecayFactor);
+
+                        UPDATE_BIASES_KERNEL(
+                            outSz,
+                            _gpuBiases[l].View,
+                            dBiasGrads.View,
+                            _gpuMBiases[l].View,
+                            _gpuVBiases[l].View,
+                            learningRate,
+                            invBatch,
+                            (int)optimizer,
+                            beta1,
+                            beta2,
+                            epsilon,
+                            adamStepSize);
+
+                        dGradUpstream.Dispose();
+                        dGradUpstream = dNextUpstream;
                     }
 
                     dGradUpstream?.Dispose();

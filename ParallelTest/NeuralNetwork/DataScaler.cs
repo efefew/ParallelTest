@@ -202,20 +202,18 @@ namespace NeuralNetwork
             if (string.IsNullOrWhiteSpace(filePath))
                 throw new ArgumentException("File path cannot be empty.", nameof(filePath));
 
-            using (FileStream fs = new(filePath, FileMode.Create, FileAccess.Write, FileShare.None))
-            using (BinaryWriter writer = new(fs, Encoding.UTF8))
-            {
-                writer.Write(FILE_MAGIC);
-                writer.Write(FeatureCount);
-                writer.Write((int)Mode);
+            using FileStream fs = new(filePath, FileMode.Create, FileAccess.Write, FileShare.None);
+            using BinaryWriter writer = new(fs, Encoding.UTF8);
+            writer.Write(FILE_MAGIC);
+            writer.Write(FeatureCount);
+            writer.Write((int)Mode);
 
-                for (int f = 0; f < FeatureCount; f++)
-                {
-                    writer.Write(MinValues[f]);
-                    writer.Write(MaxValues[f]);
-                    writer.Write(MeanValues[f]);
-                    writer.Write(StdValues[f]);
-                }
+            for (int f = 0; f < FeatureCount; f++)
+            {
+                writer.Write(MinValues[f]);
+                writer.Write(MaxValues[f]);
+                writer.Write(MeanValues[f]);
+                writer.Write(StdValues[f]);
             }
         }
 
@@ -224,28 +222,26 @@ namespace NeuralNetwork
             if (string.IsNullOrWhiteSpace(filePath))
                 throw new ArgumentException("File path cannot be empty.", nameof(filePath));
 
-            using (FileStream fs = new(filePath, FileMode.Open, FileAccess.Read, FileShare.Read))
-            using (BinaryReader reader = new(fs, Encoding.UTF8))
+            using FileStream fs = new(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using BinaryReader reader = new(fs, Encoding.UTF8);
+            string magic = reader.ReadString();
+            if (magic != FILE_MAGIC)
+                throw new InvalidDataException("Invalid DataScaler file format.");
+
+            int featureCount = reader.ReadInt32();
+            ScalingMode mode = (ScalingMode)reader.ReadInt32();
+
+            DataScaler scaler = new(featureCount, mode);
+            for (int f = 0; f < featureCount; f++)
             {
-                string magic = reader.ReadString();
-                if (magic != FILE_MAGIC)
-                    throw new InvalidDataException("Invalid DataScaler file format.");
-
-                int featureCount = reader.ReadInt32();
-                ScalingMode mode = (ScalingMode)reader.ReadInt32();
-
-                DataScaler scaler = new(featureCount, mode);
-                for (int f = 0; f < featureCount; f++)
-                {
-                    scaler.MinValues[f] = reader.ReadDouble();
-                    scaler.MaxValues[f] = reader.ReadDouble();
-                    scaler.MeanValues[f] = reader.ReadDouble();
-                    scaler.StdValues[f] = reader.ReadDouble();
-                }
-
-                scaler.IsFitted = true;
-                return scaler;
+                scaler.MinValues[f] = reader.ReadDouble();
+                scaler.MaxValues[f] = reader.ReadDouble();
+                scaler.MeanValues[f] = reader.ReadDouble();
+                scaler.StdValues[f] = reader.ReadDouble();
             }
+
+            scaler.IsFitted = true;
+            return scaler;
         }
 
         private void EnsureFitted()

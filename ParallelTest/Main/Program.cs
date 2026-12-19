@@ -1,13 +1,14 @@
 ﻿using Excel;
 using NeuralNetwork;
 using System.Globalization;
+using ILGPU.IR.Values;
 
 internal static partial class Program
 {
     public static void Main()
     {
         RunNeuralNetwork();
-        //RunMILP();
+        //RunMilp();
     }
 
     public static void RunNeuralNetwork()
@@ -28,34 +29,47 @@ internal static partial class Program
         Console.WriteLine($"Загружено примеров: всего={allData.SampleCount}, train={trainData.SampleCount}, test={testData.SampleCount}");
 
         string modelName = "hen_surrogate_model";
-        /*Train(trainData.Inputs, trainData.Targets, modelName);*/
-        Test(testData.Inputs, testData.Targets, modelName);
+        Train(trainData.Inputs, trainData.Targets, modelName);
+        Test(testData.Inputs, testData.Targets, modelName, ["xArr", "sumArr"]);
     }
 
-    private static void Test(double[][] inputs, double[][] targets, string modelName)
+    public static (NeuralNet model, DataScaler inScaler, DataScaler outScaler) Load(string modelName)
     {
         NeuralNet loadedModel = NeuralNet.Load($"{modelName}.nn");
         DataScaler loadedInScaler = DataScaler.Load($"input_{modelName}.bin");
         DataScaler loadedOutScaler = DataScaler.Load($"target_{modelName}.bin");
+        return (loadedModel, loadedInScaler, loadedOutScaler);
+    }
+    public static double[] Run(double[] input, string modelName)
+    {
+        (NeuralNet model, DataScaler inScaler, DataScaler outScaler) = Load(modelName);
+        double[][] normInputs = inScaler.Transform([input]);
+        double[][] normPreds =  CalculateTests(model, normInputs);
+        return outScaler.InverseTransform(normPreds[0]);
+    }
+    public static double[] Run(double[] input, NeuralNet model, DataScaler inScaler, DataScaler outScaler)
+    {
+        double[][] normInputs = inScaler.Transform([input]);
+        double[][] normPreds =  CalculateTests(model, normInputs);
+        return outScaler.InverseTransform(normPreds[0]);
+    }
+    private static void Test(double[][] inputs, double[][] targets, string modelName,  string[] outputNames, int previewCount = 5 )
+    {
+        (NeuralNet model, DataScaler inScaler, DataScaler outScaler) = Load(modelName);
 
-        int sampleCount = inputs.Length;
+        double[][] normInputs = inScaler.Transform(inputs);
+        double[][] normPreds = CalculateTests(model, normInputs);
 
-        double[][] normInputs = loadedInScaler.Transform(inputs);
-        double[][] normPreds = CalculateTests(loadedModel, normInputs);
-
-        PreviewTests(targets, loadedOutScaler, sampleCount, normPreds, 5);
-        SaveTest(inputs, targets, normPreds, loadedOutScaler, modelName, ["xArr", "sumArr"]);
+        PreviewTests(targets, outScaler, inputs.Length, normPreds, previewCount);
+        SaveTest(inputs, targets, normPreds, outScaler, modelName, outputNames);
     }
 
-    private static double[][] CalculateTests(NeuralNet loadedModel, double[][] normInputs)
+    private static double[][] CalculateTests(NeuralNet model, double[][] normInputs)
     {
-        double[][] normPreds;
-        using (ConsoleProgressBar predictProgress = new("Расчёт прогнозов"))
-        {
-            normPreds = loadedModel.PredictBatch(
-                normInputs,
-                onProgress: (current, total) => predictProgress.Report(current, total, showEta: true));
-        }
+        using ConsoleProgressBar predictProgress = new("Расчёт прогнозов");
+        double[][] normPreds = model.PredictBatch(
+            normInputs,
+            onProgress: (current, total) => predictProgress.Report(current, total, showEta: true));
 
         return normPreds;
     }
@@ -155,7 +169,7 @@ internal static partial class Program
     {
         int countInput = inputs[0].Length;
         int countOutput = targets[0].Length;
-        GetDataScalers(inputs, targets, modelName, countInput, countOutput, out double[][] scaledInputs, out double[][] scaledTargets);
+        GetDataScalers(inputs, targets, modelName, out double[][] scaledInputs, out double[][] scaledTargets);
 
         NeuralNet model = new ModelBuilder(inputSize: countInput)
             .WithSeed(42)
@@ -198,8 +212,10 @@ internal static partial class Program
         Console.WriteLine($"Чекпоинт: лучшая модель сохранена на эпохе {checkpoint.BestEpoch} (Best Loss = {checkpoint.BestLoss:F6}, сохранений: {checkpoint.SaveCount}).");
     }
 
-    private static void GetDataScalers(double[][] inputs, double[][] targets, string modelName, int countInput, int countOutput, out double[][] scaledInputs, out double[][] scaledTargets)
+    private static void GetDataScalers(double[][] inputs, double[][] targets, string modelName, out double[][] scaledInputs, out double[][] scaledTargets)
     {
+        int countInput = inputs[0].Length;
+        int countOutput = targets[0].Length;
         DataScaler inputScaler = new(featureCount: countInput, ScalingMode.MinMaxMinusOneToOne);
         DataScaler targetScaler = new(featureCount: countOutput, ScalingMode.MinMaxZeroToOne);
 

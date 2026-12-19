@@ -603,21 +603,19 @@ namespace NeuralNetwork
             if (!string.IsNullOrEmpty(directory))
                 Directory.CreateDirectory(directory);
 
-            using (FileStream fs = new(filePath, FileMode.Create, FileAccess.Write, FileShare.None))
-            using (BinaryWriter writer = new(fs))
-            {
-                writer.Write("NNET");
-                writer.Write(3);
-                writer.Write(InputSize);
-                writer.Write((int)_device);
-                writer.Write(GPU_WORKLOAD_RATIO);
-                writer.Write(BASE_SEED);
-                writer.Write(LAYERS.Length);
+            using FileStream fs = new(filePath, FileMode.Create, FileAccess.Write, FileShare.None);
+            using BinaryWriter writer = new(fs);
+            writer.Write("NNET");
+            writer.Write(3);
+            writer.Write(InputSize);
+            writer.Write((int)_device);
+            writer.Write(GPU_WORKLOAD_RATIO);
+            writer.Write(BASE_SEED);
+            writer.Write(LAYERS.Length);
 
-                for (int i = 0; i < LAYERS.Length; i++)
-                {
-                    LAYERS[i].WriteTo(writer);
-                }
+            for (int i = 0; i < LAYERS.Length; i++)
+            {
+                LAYERS[i].WriteTo(writer);
             }
         }
 
@@ -628,48 +626,46 @@ namespace NeuralNetwork
             if (!File.Exists(filePath))
                 throw new FileNotFoundException($"Model file not found: {filePath}", filePath);
 
-            using (FileStream fs = new(filePath, FileMode.Open, FileAccess.Read, FileShare.Read))
-            using (BinaryReader reader = new(fs))
+            using FileStream fs = new(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using BinaryReader reader = new(fs);
+            string magic = reader.ReadString();
+            if (magic != "NNET")
+                throw new InvalidDataException("Invalid neural network file format.");
+
+            int version = reader.ReadInt32();
+            if (version is < 1 or > 3)
+                throw new InvalidDataException($"Unsupported model file version: {version}.");
+
+            int inputSize = reader.ReadInt32();
+            ExecutionDevice device;
+            double gpuRatio = 0.7;
+
+            if (version >= 3)
             {
-                string magic = reader.ReadString();
-                if (magic != "NNET")
-                    throw new InvalidDataException("Invalid neural network file format.");
-
-                int version = reader.ReadInt32();
-                if (version is < 1 or > 3)
-                    throw new InvalidDataException($"Unsupported model file version: {version}.");
-
-                int inputSize = reader.ReadInt32();
-                ExecutionDevice device;
-                double gpuRatio = 0.7;
-
-                if (version >= 3)
-                {
-                    device = (ExecutionDevice)reader.ReadInt32();
-                    gpuRatio = reader.ReadDouble();
-                }
-                else
-                {
-                    bool useParallel = reader.ReadBoolean();
-                    device = useParallel ? ExecutionDevice.Cpu : ExecutionDevice.None;
-                }
-
-                if (overrideDevice.HasValue)
-                    device = overrideDevice.Value;
-
-                int baseSeed = version >= 2 ? reader.ReadInt32() : 42;
-                int layerCount = reader.ReadInt32();
-
-                ILayer[] layers = new ILayer[layerCount];
-                for (int i = 0; i < layerCount; i++)
-                {
-                    layers[i] = version >= 2
-                        ? LayerSerializer.ReadFrom(reader)
-                        : DenseLayer.ReadPayload(reader);
-                }
-
-                return new NeuralNet(inputSize, layers, device, baseSeed, gpuRatio);
+                device = (ExecutionDevice)reader.ReadInt32();
+                gpuRatio = reader.ReadDouble();
             }
+            else
+            {
+                bool useParallel = reader.ReadBoolean();
+                device = useParallel ? ExecutionDevice.Cpu : ExecutionDevice.None;
+            }
+
+            if (overrideDevice.HasValue)
+                device = overrideDevice.Value;
+
+            int baseSeed = version >= 2 ? reader.ReadInt32() : 42;
+            int layerCount = reader.ReadInt32();
+
+            ILayer[] layers = new ILayer[layerCount];
+            for (int i = 0; i < layerCount; i++)
+            {
+                layers[i] = version >= 2
+                    ? LayerSerializer.ReadFrom(reader)
+                    : DenseLayer.ReadPayload(reader);
+            }
+
+            return new NeuralNet(inputSize, layers, device, baseSeed, gpuRatio);
         }
 
         public void Dispose()

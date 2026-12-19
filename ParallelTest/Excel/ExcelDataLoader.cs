@@ -102,74 +102,72 @@ namespace Excel
             if (!File.Exists(filePath))
                 throw new FileNotFoundException($"Файл Excel не найден: {filePath}", filePath);
 
-            using (FileStream stream = new(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, bufferSize: 131072))
-            using (XLWorkbook workbook = new(stream))
+            using FileStream stream = new(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, bufferSize: 131072);
+            using XLWorkbook workbook = new(stream);
+            if (worksheetIndex > workbook.Worksheets.Count)
+                throw new ArgumentOutOfRangeException(nameof(worksheetIndex), $"В книге всего листов: {workbook.Worksheets.Count}.");
+
+            IXLWorksheet worksheet = workbook.Worksheet(worksheetIndex);
+            IXLRange usedRange = worksheet.RangeUsed();
+            if (usedRange == null)
+                throw new InvalidDataException("Выбранный лист Excel пуст.");
+
+            int firstDataExcelRow = hasHeader ? 2 : 1;
+            int lastExcelRow = usedRange.LastRow().RowNumber();
+            int totalColumns = inputColumnsCount + outputColumnsCount;
+
+            int firstTargetExcelRow = firstDataExcelRow + startRow;
+            int lastTargetExcelRow = endRow.HasValue
+                ? Math.Min(lastExcelRow, firstDataExcelRow + endRow.Value)
+                : lastExcelRow;
+
+            long totalRowsToProcess = Math.Max(0, lastTargetExcelRow - firstTargetExcelRow + 1);
+            List<double[]> inputsList = new((int)Math.Min(int.MaxValue, totalRowsToProcess));
+            List<double[]> targetsList = new((int)Math.Min(int.MaxValue, totalRowsToProcess));
+
+            long processedRows = 0;
+            for (int row = firstTargetExcelRow; row <= lastTargetExcelRow; row++)
             {
-                if (worksheetIndex > workbook.Worksheets.Count)
-                    throw new ArgumentOutOfRangeException(nameof(worksheetIndex), $"В книге всего листов: {workbook.Worksheets.Count}.");
+                processedRows++;
+                onProgress?.Invoke(processedRows, totalRowsToProcess);
 
-                IXLWorksheet worksheet = workbook.Worksheet(worksheetIndex);
-                IXLRange usedRange = worksheet.RangeUsed();
-                if (usedRange == null)
-                    throw new InvalidDataException("Выбранный лист Excel пуст.");
+                if (IsRowEmpty(worksheet, row, startColumn, totalColumns))
+                    continue;
 
-                int firstDataExcelRow = hasHeader ? 2 : 1;
-                int lastExcelRow = usedRange.LastRow().RowNumber();
-                int totalColumns = inputColumnsCount + outputColumnsCount;
+                double[] inputRow = new double[inputColumnsCount];
+                List<double> outputRow = new(outputColumnsCount);
 
-                int firstTargetExcelRow = firstDataExcelRow + startRow;
-                int lastTargetExcelRow = endRow.HasValue
-                    ? Math.Min(lastExcelRow, firstDataExcelRow + endRow.Value)
-                    : lastExcelRow;
-
-                long totalRowsToProcess = Math.Max(0, lastTargetExcelRow - firstTargetExcelRow + 1);
-                List<double[]> inputsList = new((int)Math.Min(int.MaxValue, totalRowsToProcess));
-                List<double[]> targetsList = new((int)Math.Min(int.MaxValue, totalRowsToProcess));
-
-                long processedRows = 0;
-                for (int row = firstTargetExcelRow; row <= lastTargetExcelRow; row++)
+                for (int i = 0; i < inputColumnsCount; i++)
                 {
-                    processedRows++;
-                    onProgress?.Invoke(processedRows, totalRowsToProcess);
-
-                    if (IsRowEmpty(worksheet, row, startColumn, totalColumns))
-                        continue;
-
-                    double[] inputRow = new double[inputColumnsCount];
-                    List<double> outputRow = new(outputColumnsCount);
-
-                    for (int i = 0; i < inputColumnsCount; i++)
-                    {
-                        int col = startColumn + i;
-                        inputRow[i] = ReadCellAsDouble(worksheet.Cell(row, col), row, col);
-                    }
-
-                    for (int j = 0; j < outputColumnsCount; j++)
-                    {
-                        int col = startColumn + inputColumnsCount + j;
-                        ReadCellAsDoubleArray(worksheet.Cell(row, col), row, col, outputRow);
-                    }
-
-                    inputsList.Add(inputRow);
-                    targetsList.Add(outputRow.ToArray());
+                    int col = startColumn + i;
+                    inputRow[i] = ReadCellAsDouble(worksheet.Cell(row, col), row, col);
                 }
 
-                if (inputsList.Count == 0)
-                    throw new InvalidDataException("В указанном диапазоне не найдено ни одной непустой строки с данными.");
-
-                int actualOutputCount = targetsList[0].Length;
-                for (int r = 1; r < targetsList.Count; r++)
+                for (int j = 0; j < outputColumnsCount; j++)
                 {
-                    if (targetsList[r].Length != actualOutputCount)
-                        throw new InvalidDataException($"Несовпадение длины выходного вектора в строке {firstTargetExcelRow + r}: ожидалось {actualOutputCount}, получено {targetsList[r].Length}.");
+                    int col = startColumn + inputColumnsCount + j;
+                    ReadCellAsDoubleArray(worksheet.Cell(row, col), row, col, outputRow);
                 }
 
-                return new DatasetLoadResult(
-                    inputsList.ToArray(),
-                    targetsList.ToArray(),
-                    inputColumnsCount,
-                    actualOutputCount);
+                inputsList.Add(inputRow);
+                targetsList.Add(outputRow.ToArray());
             }
+
+            if (inputsList.Count == 0)
+                throw new InvalidDataException("В указанном диапазоне не найдено ни одной непустой строки с данными.");
+
+            int actualOutputCount = targetsList[0].Length;
+            for (int r = 1; r < targetsList.Count; r++)
+            {
+                if (targetsList[r].Length != actualOutputCount)
+                    throw new InvalidDataException($"Несовпадение длины выходного вектора в строке {firstTargetExcelRow + r}: ожидалось {actualOutputCount}, получено {targetsList[r].Length}.");
+            }
+
+            return new DatasetLoadResult(
+                inputsList.ToArray(),
+                targetsList.ToArray(),
+                inputColumnsCount,
+                actualOutputCount);
         }
 
         private sealed class CsvLineBatch(string[] lines, int[] physicalLineNumbers, int count, long bytesAfterBatch)
