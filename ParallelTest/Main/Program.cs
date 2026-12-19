@@ -28,7 +28,7 @@ internal static partial class Program
         Console.WriteLine($"Загружено примеров: всего={allData.SampleCount}, train={trainData.SampleCount}, test={testData.SampleCount}");
 
         string modelName = "hen_surrogate_model";
-        Train(trainData.Inputs, trainData.Targets, modelName);
+        /*Train(trainData.Inputs, trainData.Targets, modelName);*/
         Test(testData.Inputs, testData.Targets, modelName);
     }
 
