@@ -1,4 +1,7 @@
-﻿internal static partial class Program
+﻿using ILGPU.IR.Values;
+using NeuralNetwork;
+
+internal static partial class Program
 {
     private static void RunMilp()
     {
@@ -25,11 +28,14 @@
 
         DataMilp data = new(ebst, hotStreams, coldStreams, hotExternalUtilities, coldExternalUtilities);
         /*Message.Normal(MILP.RunParallel(data).ToString(CultureInfo.InvariantCulture));*/
-        Tests.CompareTestTimes(100, RunParallelCpu, RunParallelGpu, Run);
+        (_model, _inScale, _outScale) = Load("1");
+        Tests.CompareTestTimes(1, RunParallelCpu, RunNeuralNetwork, Run);
         return;
-
+        void RunNeuralNetwork() => Milp.RunNeuralNetwork(data, _model, _inScale, _outScale);
         void RunParallelGpu() => GpuHeatTransferSolver.RunParallelGpu(data);
         void Run() => Milp.Run(data);
         void RunParallelCpu() => Milp.RunParallelCpu(data);
     }
+    private static NeuralNet _model;
+    private static DataScaler _inScale, _outScale;
 }

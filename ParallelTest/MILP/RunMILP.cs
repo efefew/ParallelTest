@@ -1,8 +1,104 @@
 ﻿using HenSQP;
+using NeuralNetwork;
 using static ConfigEbst;
 
 internal static partial class Milp
 {
+    internal static double RunNeuralNetwork(DataMilp data, NeuralNet model, DataScaler inScale, DataScaler outScale)
+    {
+        int hotCount = data.HotStreams.Length;
+        int coldCount = data.ColdStreams.Length;
+
+        double totalCost = 0;
+        // Последовательные циклы по горячим и холодным потокам вместо плоского Parallel.For
+        for (int hStreamId = 0; hStreamId < hotCount; hStreamId++)
+        {
+            FullEnergyStream hotStream = data.HotStreams[hStreamId];
+            int hStagesLen = hotStream.Stages.Length;
+            int hDivsLen = hotStream.Divisions.Length;
+
+            for (int cStreamId = 0; cStreamId < coldCount; cStreamId++)
+            {
+                FullEnergyStream coldStream = data.ColdStreams[cStreamId];
+                int cStagesLen = coldStream.Stages.Length;
+                int cDivsLen = coldStream.Divisions.Length;
+
+                // Вложенные циклы по стадиям и делениям
+                for (int hStageId = 0; hStageId < hStagesLen; hStageId++)
+                {
+                    for (int hDivId = 0; hDivId < hDivsLen; hDivId++)
+                    {
+                        for (int cStageId = 0; cStageId < cStagesLen; cStageId++)
+                        {
+                            for (int cDivId = 0; cDivId < cDivsLen; cDivId++)
+                            {
+                                Point point = new(hStreamId, hStageId, hDivId, cStreamId, cStageId, cDivId);
+                                totalCost += CalculateOptimalHeatTransferNN(data, point, model, inScale, outScale);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return totalCost;
+    }
+    internal static double RunParallelCpuNeuralNetwork(DataMilp data, NeuralNet model, DataScaler inScale, DataScaler outScale)
+    {
+        int hotCount = data.HotStreams.Length;
+        int coldCount = data.ColdStreams.Length;
+        int totalPairs = hotCount * coldCount;
+
+        object lockObj = new();
+        double totalCost = 0;
+        //Environment.ProcessorCount
+
+        // Параллельный цикл по парам потоков (HotStream x ColdStream)
+        Parallel.For(0, totalPairs,
+            () => 0.0, // Инициализация локальной суммы для каждого потока CPU
+            (pairId, _, localSum) =>
+            {
+                // Декодируем плоский индекс обратно в ID потоков
+                int hStreamId = pairId / coldCount;
+                int cStreamId = pairId % coldCount;
+
+                FullEnergyStream hotStream = data.HotStreams[hStreamId];
+                FullEnergyStream coldStream = data.ColdStreams[cStreamId];
+
+                int hStagesLen = hotStream.Stages.Length;
+                int hDivsLen = hotStream.Divisions.Length;
+                int cStagesLen = coldStream.Stages.Length;
+                int cDivsLen = coldStream.Divisions.Length;
+
+                // Вложенные циклы по стадиям и делениям выполняются последовательно внутри потока
+                for (int hStageId = 0; hStageId < hStagesLen; hStageId++)
+                {
+                    for (int hDivId = 0; hDivId < hDivsLen; hDivId++)
+                    {
+                        for (int cStageId = 0; cStageId < cStagesLen; cStageId++)
+                        {
+                            for (int cDivId = 0; cDivId < cDivsLen; cDivId++)
+                            {
+                                Point point = new(hStreamId, hStageId, hDivId, cStreamId, cStageId, cDivId);
+                                localSum += CalculateOptimalHeatTransferNN(data, point, model, inScale, outScale);
+                            }
+                        }
+                    }
+                }
+
+                return localSum; // Возвращаем накопленную сумму потока
+            },
+            localSum =>
+            {
+                // Безопасно суммируем результаты потоков в общую переменную (вызывается редко)
+                lock (lockObj)
+                {
+                    totalCost += localSum;
+                }
+            });
+
+        return totalCost;
+    }
     public static double RunParallelCpu(DataMilp data)
     {
         int hotCount = data.HotStreams.Length;
@@ -343,5 +439,30 @@ internal static partial class Milp
 
         CalculateOptimalHeatTransfer(data, hotPoint, coldPoint, ebst);
         return ebst;
+    }
+    /// <summary>
+    /// НАХОЖДЕНИЕ ОПТИМАЛЬНЫХ ОЦЕНОК НА ТЕПЛООБМЕН ПАРЫ ПОТОКОВ
+    /// </summary>
+    /// <param name="data">Входящие данные</param>
+    /// <param name="p">Точка, потенциально, для рекуператора</param>
+    /// <returns></returns>
+    private static double CalculateOptimalHeatTransferNN(DataMilp data, Point p, NeuralNet model, DataScaler inScaler, DataScaler outScaler)
+    {
+        StageInDivision hotPoint = data.HotStreams[p.HotStream].Divisions[p.HotDivision].Stages[p.HotStage];
+        StageInDivision coldPoint = data.ColdStreams[p.ColdStream].Divisions[p.ColdDivision].Stages[p.ColdStage];
+        var cooler = data.ColdExternalUtilities[ID_COOLER];
+        var heater = data.ColdExternalUtilities[ID_HEATER];
+        double[] input =
+        [
+            hotPoint.WaterEquivalent, coldPoint.WaterEquivalent,
+            cooler.HeatTransferCoefficient, heater.HeatTransferCoefficient,
+            data.Ebst.CGamma, data.Ebst.CostCoeff,
+            cooler.Cost, heater.Cost,
+            coldPoint.TemperatureIn, hotPoint.TemperatureIn,
+            hotPoint.TemperatureOut, hotPoint.HeatLoad, coldPoint.HeatLoad, coldPoint.TemperatureOut,
+            hotPoint.HeatCapacity, coldPoint.HeatCapacity, data.Ebst.MinDeltaT
+        ];
+        double[] output = Program.Run(input, model, inScaler, outScaler);
+        return output[1];
     }
 }

@@ -4,13 +4,14 @@ internal static partial class Program
 {
     public static void Main()
     {
+        RunMilp();
         //RunNeuralNetwork1();
-        RunNeuralNetwork2();
+        //RunNeuralNetwork2();
         
-        RunNeuralNetwork3_1();
-        RunNeuralNetwork3_2();
+        //RunNeuralNetwork3_1();
+        //RunNeuralNetwork3_2();
         
-        RunNeuralNetwork4();
+        //RunNeuralNetwork4();
         //Shutdown();
     }
 
