@@ -29,9 +29,10 @@ internal static partial class Program
         DataMilp data = new(ebst, hotStreams, coldStreams, hotExternalUtilities, coldExternalUtilities);
         /*Message.Normal(MILP.RunParallel(data).ToString(CultureInfo.InvariantCulture));*/
         (_model, _inScale, _outScale) = Load("1");
-        Tests.CompareTestTimes(1, RunParallelCpu, RunNeuralNetwork, Run);
+        Tests.CompareTestTimes(100, RunParallelCpu, RunParallelCpuNeuralNetwork);
         return;
         void RunNeuralNetwork() => Milp.RunNeuralNetwork(data, _model, _inScale, _outScale);
+        void RunParallelCpuNeuralNetwork() => Milp.RunParallelCpuNeuralNetwork(data, _model, _inScale, _outScale);
         void RunParallelGpu() => GpuHeatTransferSolver.RunParallelGpu(data);
         void Run() => Milp.Run(data);
         void RunParallelCpu() => Milp.RunParallelCpu(data);
