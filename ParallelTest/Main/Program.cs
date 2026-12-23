@@ -93,7 +93,6 @@ internal static partial class Program
                     onProgress(current, total);
             }
         });
-        //TODO убрать всё где NAN
         return outputs;
     }
     private static readonly string[] ALL_HEADERS =
@@ -115,6 +114,7 @@ bool notifyEveryItem = false)
         {
             Random localRng = new(HashCode.Combine(42, i)); // Детерминированный seed для каждой строки i
             (inputs[i], outputs[i]) = GetRandomData(data, localRng);
+            //TODO убрать всё где NAN
 
             if (onProgress != null)
             {
@@ -124,8 +124,46 @@ bool notifyEveryItem = false)
             }
         });
 
-        return new Dataset( inputs, outputs, 17, 3);
+
+        (List<double[]> validInputs, List<double[]> validOutputs) = RemoveNan(count, inputs, outputs);
+
+        return new Dataset([.. validInputs], [.. validOutputs], 17, 3);
     }
+    /// <summary>
+    /// Фильтрация строк, где в output есть NaN (или Infinity)
+    /// </summary>
+    /// <param name="count"></param>
+    /// <param name="inputs"></param>
+    /// <param name="outputs"></param>
+    /// <returns></returns>
+    private static (List<double[]> validInputs, List<double[]> validOutputs) RemoveNan(int count, double[][] inputs, double[][] outputs)
+    {
+        List<double[]> validInputs = new(count);
+        List<double[]> validOutputs = new(count);
+        for (int i = 0; i < count; i++)
+        {
+            double[] outRow = outputs[i];
+            bool hasNan = false;
+
+            for (int j = 0; j < outRow.Length; j++)
+            {
+                if (double.IsNaN(outRow[j])) // или !double.IsFinite(outRow[j])
+                {
+                    hasNan = true;
+                    break;
+                }
+            }
+
+            if (!hasNan)
+            {
+                validInputs.Add(inputs[i]);
+                validOutputs.Add(outRow);
+            }
+        }
+
+        return (validInputs, validOutputs);
+    }
+
     public static (double[] input, double[] output) GetRandomData(DataMilp templateData, Random? rng = null)
     {
         rng ??= Random.Shared;
