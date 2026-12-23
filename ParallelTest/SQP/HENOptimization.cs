@@ -95,12 +95,13 @@
             double subHotT = Milp.GetSubTemperature(_data.HotPoint, heatLoadRecuperator, false);
             double subColdT = Milp.GetSubTemperature(_data.ColdPoint, heatLoadRecuperator, true);
 
-            _data.Ebst.CalculateCooler(_data.Milp.ColdExternalUtilities[Milp.ID_COOLER], _data.HotPoint, heatLoadRecuperator);
-            _data.Ebst.CalculateHeater(_data.Milp.HotExternalUtilities[Milp.ID_HEATER], _data.ColdPoint, heatLoadRecuperator);
-            _data.Ebst.CalculateRecuperator(subColdT, subHotT, _data.HotPoint, _data.ColdPoint, heatLoadRecuperator);
+            _data.Ebst.CalculateCooler(_data.Milp.ColdExternalUtilities[Milp.ID_COOLER], _data.HotPoint, heatLoadRecuperator, hotTin: subHotT);
+            _data.Ebst.CalculateHeater(_data.Milp.HotExternalUtilities[Milp.ID_HEATER], _data.ColdPoint, heatLoadRecuperator, coldTin: subColdT);
+            _data.Ebst.CalculateRecuperator(subColdT, subHotT, _data.ColdPoint, _data.HotPoint, heatLoadRecuperator);
 
             return _data.Ebst.GetSummCost();
         }
+
 
         /// <summary>
         /// Ограничения задачи оптимизации ЭБСТ (все заданы в форме f(x) <= 0)

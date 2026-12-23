@@ -451,7 +451,7 @@ internal static partial class Milp
         StageInDivision hotPoint = data.HotStreams[p.HotStream].Divisions[p.HotDivision].Stages[p.HotStage];
         StageInDivision coldPoint = data.ColdStreams[p.ColdStream].Divisions[p.ColdDivision].Stages[p.ColdStage];
         var cooler = data.ColdExternalUtilities[ID_COOLER];
-        var heater = data.ColdExternalUtilities[ID_HEATER];
+        var heater = data.HotExternalUtilities[ID_HEATER];
         double[] input =
         [
             hotPoint.WaterEquivalent, coldPoint.WaterEquivalent,
