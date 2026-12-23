@@ -1,5 +1,6 @@
 ﻿using ILGPU.IR.Values;
 using NeuralNetwork;
+using System.Globalization;
 
 internal static partial class Program
 {
@@ -27,15 +28,17 @@ internal static partial class Program
         ExternalUtility[] coldExternalUtilities = [new("Cold", 303, 315, 1, 10)];
 
         DataMilp data = new(ebst, hotStreams, coldStreams, hotExternalUtilities, coldExternalUtilities);
-        /*Message.Normal(MILP.RunParallel(data).ToString(CultureInfo.InvariantCulture));*/
-        (_model, _inScale, _outScale) = Load("1");
-        Tests.CompareTestTimes(100, RunParallelCpu, RunParallelCpuNeuralNetwork);
+        Message.Normal(Milp.RunHen(data).ToString(CultureInfo.InvariantCulture));
+        Message.Normal(Milp.Run(data).ToString(CultureInfo.InvariantCulture));
+        Message.Normal(Milp.RunParallelHenCpu(data).ToString(CultureInfo.InvariantCulture));
+        //(_model, _inScale, _outScale) = Load("1");
+        Tests.CompareTestTimes(5, RunParallelHenCpu, RunHen);
+
         return;
         void RunNeuralNetwork() => Milp.RunNeuralNetwork(data, _model, _inScale, _outScale);
         void RunParallelCpuNeuralNetwork() => Milp.RunParallelCpuNeuralNetwork(data, _model, _inScale, _outScale);
-        void RunParallelGpu() => GpuHeatTransferSolver.RunParallelGpu(data);
-        void Run() => Milp.Run(data);
-        void RunParallelCpu() => Milp.RunParallelCpu(data);
+        void RunHen() => Milp.RunHen(data);
+        void RunParallelHenCpu() => Milp.RunParallelHenCpu(data);
     }
     private static NeuralNet _model;
     private static DataScaler _inScale, _outScale;

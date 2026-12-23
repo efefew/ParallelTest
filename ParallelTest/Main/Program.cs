@@ -9,6 +9,20 @@ internal static partial class Program
 {
     public static void Main()
     {
+        //TestMyAlgoritm();
+        RunMilp();
+        //RunNeuralNetwork1();
+        //RunNeuralNetwork2();
+
+        //RunNeuralNetwork3_1();
+        //RunNeuralNetwork3_2();
+
+        //RunNeuralNetwork4();
+        //Shutdown();
+    }
+
+    private static void TestMyAlgoritm()
+    {
         const string MODEL_NAME = "1";
         int countInput = 17;
         int countOutput = 3;
@@ -31,7 +45,7 @@ internal static partial class Program
                 .AddSwishLayer(64)
                 .AddLinearOutput(countOutput)
                 .Build();
-        
+
         using ConsoleProgressBar predictProgress = new("Расчёт прогнозов");
         ConfigEbst ebst = new(5, 0.65, 1, 0, 380, 0);
 
@@ -62,16 +76,8 @@ internal static partial class Program
             onProgress: (current, total) => predictProgress.Report(current, total, showEta: true));
 
         PreviewTests(allData.Targets, null, allData.Inputs.Length, normPreds, 5);
-        //RunMilp();
-        //RunNeuralNetwork1();
-        //RunNeuralNetwork2();
-
-        //RunNeuralNetwork3_1();
-        //RunNeuralNetwork3_2();
-
-        //RunNeuralNetwork4();
-        //Shutdown();
     }
+
     private static double[][] PredictBatch(DataMilp data, double[][] inputs, bool parallel, Action<int, int> onProgress = null)
     {
         if (inputs == null)
