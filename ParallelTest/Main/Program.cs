@@ -93,7 +93,7 @@ internal static partial class Program
                     onProgress(current, total);
             }
         });
-
+        //TODO убрать всё где NAN
         return outputs;
     }
     private static readonly string[] ALL_HEADERS =
@@ -369,7 +369,7 @@ bool notifyEveryItem = false)
         const string MODEL_NAME = "RandomDataset";
         Logger.Set(MODEL_NAME);
         int countInput = 17;
-        int countOutput = 3;
+        int countOutput = 2;
         (Dataset trainData,Dataset testData) = LoadDataset("RandomDataset.csv", countInput, countOutput);
 
 
