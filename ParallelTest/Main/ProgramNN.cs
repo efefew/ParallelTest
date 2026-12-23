@@ -83,7 +83,7 @@ internal static partial class Program
 
         Message.Normal($"Подробный отчёт сохранён в файл: {reportPath}");
     }
-    private static void PreviewTests(double[][] targets, DataScaler loadedOutScaler, int sampleCount, double[][] normPreds, int previewCount)
+    private static void PreviewTests(double[][] targets, DataScaler? loadedOutScaler, int sampleCount, double[][] normPreds, int previewCount)
     {
         int outputCount = targets[0].Length;
         double[] sumAbsError = new double[outputCount];
@@ -96,7 +96,7 @@ internal static partial class Program
 
         for (int i = 0; i < sampleCount; i++)
         {
-            double[] realPred = loadedOutScaler.InverseTransform(normPreds[i]);
+            double[] realPred = loadedOutScaler == null ? normPreds[i] : loadedOutScaler.InverseTransform(normPreds[i]);
             double[] actual = targets[i];
 
             for (int j = 0; j < outputCount; j++)

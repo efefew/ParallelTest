@@ -25,7 +25,7 @@
         public OptimResult HEN_optim_EBST(double dQhe)
         {
             // 1. Начальная точка (x0)
-            double[] x0 = [dQhe];
+            double[] x0 = [7];
     
             // 2. Определение целевой функции через структуру Accord.NET
             int numberOfVariables = x0.Length;
@@ -51,9 +51,8 @@
             // 5. Настройка и инициализация решателя COBYLA (вместо отсутствующего SQP)
             Cobyla cobyla = new(objectiveFunction, constraints.ToArray())
             {
-                MaxIterations = 10000 // Лимит итераций
+                MaxIterations = 1000 // Лимит итераций
             };
-    
             // 6. Запуск оптимизации
             bool success = cobyla.Minimize(x0);
             
