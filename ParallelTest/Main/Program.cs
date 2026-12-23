@@ -11,7 +11,7 @@ internal static partial class Program
     {
         const string MODEL_NAME = "1";
         int countInput = 17;
-        int countOutput = 2;
+        int countOutput = 3;
         Dataset allData;
         using (ConsoleProgressBar loadProgress = new("Чтение датасета"))
         {
@@ -51,8 +51,8 @@ internal static partial class Program
             new(1.76, 391, 392, 18498.4, [0.65, 0.35], coldDivisions),
             new(1.84, 353, 354, 16347.9, [0.66, 0.34], coldDivisions)
         ];
-        ExternalUtility[] hotExternalUtilities = [new("Hot", 627, 626, 2.5, 100)];
-        ExternalUtility[] coldExternalUtilities = [new("Cold", 303, 315, 1, 10)];
+        ExternalUtility[] hotExternalUtilities = [new("Hot", 230, 200, 1, 1)];
+        ExternalUtility[] coldExternalUtilities = [new("Cold", 80, 90, 1, 1)];
 
         DataMilp data = new(ebst, hotStreams, coldStreams, hotExternalUtilities, coldExternalUtilities);
         double[][] normPreds = PredictBatch(
@@ -177,7 +177,7 @@ internal static partial class Program
         HenOptimizationData dataOptimization = new(ebst, data, hotPoint, coldPoint);
         HenOptimization henOptimization = new(dataOptimization);
         HenOptimization.OptimResult result = henOptimization.HEN_optim_EBST(heatLoadRecuperator);
-        double[] output = [result.XEbst![0], result.SumEbst];
+        double[] output = [result.XEbst![0], result.SumEbst, (int)result.Exitflag];
         return output;
     }
     private static readonly string[] INPUT_NAMES = ["CFI", "CFJ", "CFUc", "CFUh", "C_gamma", "CA", "Ccu", "Chu", "Tcin","Thin","Thout", "Qh","Qc","Tcout","FCPh","FCPc","delTij"];
