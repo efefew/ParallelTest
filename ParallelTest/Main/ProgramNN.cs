@@ -27,7 +27,7 @@ internal static partial class Program
 
         using (ConsoleProgressBar loadProgress = new("Чтение датасета"))
         {
-            allData = ExcelDataLoader.LoadFromCsv(
+            allData = ExcelData.LoadFromCsv(
                 filePath: filePath,
                 inputColumnsCount: inputColumnsCount,
                 outputColumnsCount: outputColumnsCount,

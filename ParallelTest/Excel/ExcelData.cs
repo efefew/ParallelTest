@@ -64,11 +64,52 @@ namespace Excel
         }
     }
 
-    public static class ExcelDataLoader
+    public static class ExcelData
     {
         private static readonly DateTime EXCEL_EPOCH1900 = new(1899, 12, 30);
         private static readonly CultureInfo RU_CULTURE = CultureInfo.GetCultureInfo("ru-RU");
+        public static void SaveDatasetToCsv(
+    Dataset dataset,
+    string filePath,
+    string[] headers,
+    Action<int, int>? onProgress = null)
+        {
+            int total = dataset.Inputs.Length;
+            using StreamWriter writer = new(filePath + ".csv", false, Encoding.UTF8, bufferSize: 65536);
 
+            // 1. Записываем шапку
+            writer.WriteLine(string.Join(';', headers));
+
+            // 2. Построчно записываем входы и выходы с точкой как разделителем дробной части
+            Span<char> numBuffer = stackalloc char[32];
+            StringBuilder lineBuilder = new(256);
+
+            for (int i = 0; i < total; i++)
+            {
+                lineBuilder.Clear();
+                double[] inp = dataset.Inputs[i];
+                double[] outp = dataset.Targets[i];
+
+                for (int j = 0; j < inp.Length; j++)
+                {
+                    if (j > 0) lineBuilder.Append(';');
+                    inp[j].TryFormat(numBuffer, out int written, "G15", CultureInfo.InvariantCulture);
+                    lineBuilder.Append(numBuffer[..written]);
+                }
+
+                for (int j = 0; j < outp.Length; j++)
+                {
+                    lineBuilder.Append(';');
+                    outp[j].TryFormat(numBuffer, out int written, "G15", CultureInfo.InvariantCulture);
+                    lineBuilder.Append(numBuffer[..written]);
+                }
+
+                writer.WriteLine(lineBuilder);
+
+                if (onProgress != null && (((i + 1) & 0x3FF) == 0 || i + 1 == total))
+                    onProgress(i + 1, total);
+            }
+        }
         /// <summary>
         /// Загружает обучающую выборку из файла Excel (.xlsx) с отображением прогресса.
         /// Автоматически восстанавливает дробные числа, которые Excel ошибочно преобразовал в даты.

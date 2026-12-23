@@ -4,7 +4,7 @@ internal static class Logger
     public static void Set(string name)
     {
         if (!Directory.Exists($@".\{name}")) Directory.CreateDirectory($@".\{name}");
-        string date = DateTime.Now.ToString("yyyy.MM.dd");
+        string date = DateTime.Now.ToString("yyyy.MM.dd HH mm");
         _logFilePath = $@".\{name}\{name}_{date}_log.txt";
         Write("Запуск модели");
     }
