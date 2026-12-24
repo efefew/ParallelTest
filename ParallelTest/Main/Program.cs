@@ -3,21 +3,21 @@ using HenSQP;
 using NeuralNetwork;
 internal static partial class Program
 {
+    private const string CSV = "RandomDataset.csv";
     public static void Main()
     {
         //TestMyAlgoritm();
         //RunMilp();
-        DataMilp data = GetTestMilpData();
-        CreateRandomDataset(data, 5_000_000, "RandomDataset");
-        RunNeuralNetwork1();
+        //DataMilp data = GetTestMilpData();
+        //CreateRandomDataset(data, 5_000_000, "RandomDataset");
+        //RunNeuralNetwork1();
+        RunNeuralNetwork2();
+
+        RunNeuralNetwork3_1();
+        RunNeuralNetwork3_2();
+
+        RunNeuralNetwork4();
         Shutdown();
-        //RunNeuralNetwork2();
-
-        //RunNeuralNetwork3_1();
-        //RunNeuralNetwork3_2();
-
-        //RunNeuralNetwork4();
-        //Shutdown();
     }
 
     private static void TestMyAlgoritm()
@@ -409,7 +409,7 @@ bool notifyEveryItem = false)
         Logger.Set(MODEL_NAME);
         int countInput = 17;
         int countOutput = 2;
-        (Dataset trainData,Dataset testData) = LoadDataset("RandomDataset.csv", countInput, countOutput);
+        (Dataset trainData,Dataset testData) = LoadDataset(CSV, countInput, countOutput);
 
 
         NeuralNet model = new ModelBuilder(inputSize: countInput, MODEL_NAME)
@@ -427,10 +427,10 @@ bool notifyEveryItem = false)
     }
     private static void RunNeuralNetwork2()
     {
-        const string MODEL_NAME = "2";
+        const string MODEL_NAME = "r2";
         Logger.Set(MODEL_NAME);
         Message.Log("Больше размер модели, эпох, батчей. Минимальный learningRate");
-        (Dataset trainData, Dataset testData) = LoadDataset("results.csv", 17, 2);
+        (Dataset trainData, Dataset testData) = LoadDataset(CSV, 17, 2);
         int countInput = trainData.Inputs[0].Length;
         int countOutput = trainData.Targets[0].Length;
 
@@ -450,10 +450,10 @@ bool notifyEveryItem = false)
     }
     private static void RunNeuralNetwork3_1()
     {
-        const string MODEL_NAME = "3_1";
+        const string MODEL_NAME = "r3_1";
         Logger.Set(MODEL_NAME);
         Message.Log("Разделить обучение на две независимые модели. Часть 1");
-        (Dataset trainData, Dataset testData) = LoadDataset("results.csv", 17, 1);
+        (Dataset trainData, Dataset testData) = LoadDataset(CSV, 17, 1);
         int countInput = trainData.Inputs[0].Length;
         int countOutput = trainData.Targets[0].Length;
 
@@ -472,10 +472,10 @@ bool notifyEveryItem = false)
     }
     private static void RunNeuralNetwork3_2()
     {
-        const string MODEL_NAME = "3_2";
+        const string MODEL_NAME = "r3_2";
         Logger.Set(MODEL_NAME);
         Message.Log("Разделить обучение на две независимые модели. Часть 2");
-        (Dataset trainData, Dataset testData) = LoadDataset("results.csv", 17, 1, 1);
+        (Dataset trainData, Dataset testData) = LoadDataset(CSV, 17, 1, 1);
         int countInput = trainData.Inputs[0].Length;
         int countOutput = trainData.Targets[0].Length;
 
@@ -494,10 +494,10 @@ bool notifyEveryItem = false)
     }
     private static void RunNeuralNetwork4()
     {
-        const string MODEL_NAME = "4";
+        const string MODEL_NAME = "r4";
         Logger.Set(MODEL_NAME);
         Message.Log("Больше эпох.");
-        (Dataset trainData, Dataset testData) = LoadDataset("results.csv", 17, 2);
+        (Dataset trainData, Dataset testData) = LoadDataset(CSV, 17, 2);
         int countInput = trainData.Inputs[0].Length;
         int countOutput = trainData.Targets[0].Length;
 
