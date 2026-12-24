@@ -8,8 +8,9 @@ internal static partial class Program
         //TestMyAlgoritm();
         //RunMilp();
         DataMilp data = GetTestMilpData();
-        CreateRandomDataset(data, 500_000, "RandomDataset");
+        CreateRandomDataset(data, 5_000_000, "RandomDataset");
         RunNeuralNetwork1();
+        Shutdown();
         //RunNeuralNetwork2();
 
         //RunNeuralNetwork3_1();

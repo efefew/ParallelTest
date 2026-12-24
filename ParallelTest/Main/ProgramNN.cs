@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Excel;
 using NeuralNetwork;
 
@@ -41,16 +41,16 @@ internal static partial class Program
     }
     public static double[] Run(double[] input, NeuralNet model, DataScaler inScaler, DataScaler outScaler)
     {
-        double[][] normInputs = inScaler.Transform([input]);
-        double[][] normPreds =  CalculateTests(model, normInputs);
-        return outScaler.InverseTransform(normPreds[0]);
+        double[] normInput = inScaler.Transform(input);
+        double[] normPred = model.Predict(normInput);
+        return outScaler.InverseTransform(normPred);
     }
     public static double[] Run(double[] input, string modelName)
     {
         (NeuralNet model, DataScaler inScaler, DataScaler outScaler) = Load(modelName);
-        double[][] normInputs = inScaler.Transform([input]);
-        double[][] normPreds =  CalculateTests(model, normInputs);
-        return outScaler.InverseTransform(normPreds[0]);
+        double[] normInput = inScaler.Transform(input);
+        double[] normPred = model.Predict(normInput);
+        return outScaler.InverseTransform(normPred);
     }
     private static void Test(Dataset dataset, NeuralNet model, string[] inputNames,  string[] outputNames, int previewCount = 5 )
     {

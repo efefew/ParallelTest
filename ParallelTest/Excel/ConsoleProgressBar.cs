@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 
 namespace Excel
@@ -39,7 +39,7 @@ namespace Excel
             _hasRenderedOnce = false;
         }
 
-        public void Report(long current, long total, string extraInfo = null, bool showEta = false, bool forceRender = false)
+        public void Report(long current, long total, string extraInfo = null, bool showEta = true, bool forceRender = false)
         {
             if (_completed)
                 return;
