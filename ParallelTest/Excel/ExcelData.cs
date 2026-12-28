@@ -75,7 +75,12 @@ namespace Excel
     Action<int, int>? onProgress = null)
         {
             int total = dataset.Inputs.Length;
-            using StreamWriter writer = new(filePath + ".csv", false, Encoding.UTF8, bufferSize: 65536);
+            if (!filePath.Contains(".csv"))
+            {
+                filePath += ".csv";
+            }
+
+            using StreamWriter writer = new(filePath, false, Encoding.UTF8, bufferSize: 65536);
 
             // 1. Записываем шапку
             writer.WriteLine(string.Join(';', headers));
