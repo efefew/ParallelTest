@@ -8,20 +8,25 @@ internal static partial class Program
     {
         System.Diagnostics.Process.Start("shutdown", "/s /f /t 10");
     }
-    public static (DataScaler inScaler, DataScaler outScaler) Load(NeuralNet model)
+    public static (DataScaler inScaler, DataScaler outScaler) Load(NeuralNetModel model)
     {
         DataScaler loadedInScaler = DataScaler.Load($@".\{model.Name}\input_{model.Name}.bin");
         DataScaler loadedOutScaler = DataScaler.Load($@".\{model.Name}\target_{model.Name}.bin");
         return (loadedInScaler, loadedOutScaler);
     }
-    public static (NeuralNet model, DataScaler inScaler, DataScaler outScaler) Load(string modelName)
+    public static NeuralNetModel LoadModelOnly(string modelName)
     {
-        NeuralNet loadedModel = NeuralNet.Load($@".\{modelName}\{modelName}.nn");
+        NeuralNetModel loadedModel = NeuralNetModel.Load($@".\{modelName}\{modelName}.nn");
+        return loadedModel;
+    }
+    public static (NeuralNetModel model, DataScaler inScaler, DataScaler outScaler) Load(string modelName)
+    {
+        NeuralNetModel loadedModel = NeuralNetModel.Load($@".\{modelName}\{modelName}.nn");
         DataScaler loadedInScaler = DataScaler.Load($@".\{modelName}\input_{modelName}.bin");
         DataScaler loadedOutScaler = DataScaler.Load($@".\{modelName}\target_{modelName}.bin");
         return (loadedModel, loadedInScaler, loadedOutScaler);
     }
-    private static (Dataset trainData, Dataset testData) LoadDataset(string filePath, int inputColumnsCount, int outputColumnsCount, int shiftOutput = 0)
+    private static (Dataset trainData, Dataset testData) LoadDataset(string filePath, int inputColumnsCount, int outputColumnsCount, int shiftOutput = 0, int startRow = 0, int? endRow = null)
     {
         Dataset allData;
 
@@ -32,6 +37,8 @@ internal static partial class Program
                 inputColumnsCount: inputColumnsCount,
                 outputColumnsCount: outputColumnsCount,
                 shiftOutput: shiftOutput,
+                startRow: startRow,
+                endRow: endRow,
                 onProgress: (cur, tot) => loadProgress.Report(cur, tot));
         }
 
@@ -39,7 +46,7 @@ internal static partial class Program
         Message.Normal($"Загружено примеров: всего={allData.SampleCount}, train={trainData.SampleCount}, test={testData.SampleCount}");
         return (trainData, trainData);
     }
-    public static double[] Run(double[] input, NeuralNet model, DataScaler inScaler, DataScaler outScaler)
+    public static double[] Run(double[] input, NeuralNetModel model, DataScaler inScaler, DataScaler outScaler)
     {
         double[] normInput = inScaler.Transform(input);
         double[] normPred = model.Predict(normInput);
@@ -47,31 +54,34 @@ internal static partial class Program
     }
     public static double[] Run(double[] input, string modelName)
     {
-        (NeuralNet model, DataScaler inScaler, DataScaler outScaler) = Load(modelName);
+        (NeuralNetModel model, DataScaler inScaler, DataScaler outScaler) = Load(modelName);
         double[] normInput = inScaler.Transform(input);
         double[] normPred = model.Predict(normInput);
         return outScaler.InverseTransform(normPred);
     }
-    private static void Test(Dataset dataset, NeuralNet model, string[] inputNames,  string[] outputNames, int previewCount = 5 )
+    private static void Test(Dataset dataset, NeuralNetModel model, string[] inputNames,  string[] outputNames, int previewCount = 5, int saveCount = 1000)
     {
         (DataScaler inScaler, DataScaler outScaler) = Load(model);
         double[][] normInputs = inScaler.Transform(dataset.Inputs);
         double[][] normPreds = CalculateTests(model, normInputs);
 
         PreviewTests(dataset.Targets, outScaler, dataset.Inputs.Length, normPreds, previewCount);
-        SaveTest(dataset.Inputs, dataset.Targets, normPreds, outScaler, model.Name, inputNames, outputNames);
+        SaveTest(dataset.Inputs, dataset.Targets, normPreds, outScaler, model.Name, inputNames, outputNames, saveCount);
     }
-    private static void SaveTest(double[][] inputs, double[][] targets, double[][] normPreds, DataScaler loadedOutScaler, string modelName, string[] inputNames, string[] outputNames)
+    private static void SaveTest(double[][] inputs, double[][] targets, double[][] normPreds, DataScaler loadedOutScaler, string modelName, string[] inputNames, string[] outputNames, int saveCount = int.MaxValue)
     {
         double[][] realPreds = new double[normPreds.Length][];
         for (int i = 0; i < normPreds.Length; i++)
+        {
             realPreds[i] = loadedOutScaler.InverseTransform(normPreds[i]);
+        }
 
         string reportPath = $@".\{modelName}\{modelName}_test_report.csv";
         using (ConsoleProgressBar exportProgress = new("Экспорт отчёта CSV"))
         {
             TestReportExporter.ExportToCsv(
                 filePath: reportPath,
+                saveCount: saveCount,
                 inputs: inputs,
                 actualTargets: targets,
                 predictedTargets: realPreds,
@@ -140,7 +150,7 @@ internal static partial class Program
 
         Message.Log($"Общий средний MAE: {(totalMae / outputCount):F4} | Общий MSE: {(totalMse / outputCount):F4}");
     }
-    private static double[][] CalculateTests(NeuralNet model, double[][] normInputs)
+    private static double[][] CalculateTests(NeuralNetModel model, double[][] normInputs)
     {
         using ConsoleProgressBar predictProgress = new("Расчёт прогнозов");
         double[][] normPreds = model.PredictBatch(
@@ -158,7 +168,7 @@ internal static partial class Program
         }
         return string.Join(", ", parts);
     }
-    private static  (double[][] scaledInputs, double[][] scaledTargets) GetDataScalers(double[][] inputs, double[][] targets, NeuralNet model, ScalingMode inputMode = ScalingMode.MinMaxMinusOneToOne, ScalingMode outputMode = ScalingMode.MinMaxZeroToOne)
+    private static  (double[][] scaledInputs, double[][] scaledTargets) GetDataScalers(double[][] inputs, double[][] targets, NeuralNetModel model, ScalingMode inputMode = ScalingMode.MinMaxMinusOneToOne, ScalingMode outputMode = ScalingMode.MinMaxZeroToOne)
     {
         int countInput = inputs[0].Length;
         int countOutput = targets[0].Length;
@@ -171,8 +181,53 @@ internal static partial class Program
         targetScaler.Save($@".\{model.Name}\target_{model.Name}.bin");
         return (scaledInputs, scaledTargets);
     }
-    private static void Train(double[][] scaledInputs, double[][] scaledTargets, NeuralNet model, int totalEpochs, int batchSize, double learningRate, double minLearningRate, OptimizerType optimizerType = OptimizerType.Adam)
+    private static void TryContinueTrain(NeuralNetModel model, Dataset data, int totalEpochs, int batchSize, double learningRate = 0.002, double minLearningRate = 0.00001, OptimizerType optimizerType = OptimizerType.Adam)
     {
+        string modelName = model.Name;
+        if (File.Exists($@".\{modelName}\{modelName}.nn"))
+        {
+            ContinueTrain(modelName, data, totalEpochs, batchSize, learningRate, minLearningRate, optimizerType);
+        }
+        else
+        {
+            Train(model, data, totalEpochs, batchSize, learningRate, minLearningRate, optimizerType);
+        }
+    }
+
+    private static void ContinueTrain(string modelName, Dataset data, int totalEpochs, int batchSize, double learningRate = 0.002, double minLearningRate = 0.00001, OptimizerType optimizerType = OptimizerType.Adam)
+    {
+        NeuralNetModel model = LoadModelOnly(modelName);
+        (double[][] scaledInputs, double[][] scaledTargets) = GetDataScalers(data.Inputs, data.Targets, model);
+        ModelCheckpoint checkpoint = new(model);
+        using (ConsoleProgressBar trainProgress = new("Обучение модели"))
+        {
+            model.Fit(
+                inputs: scaledInputs,
+                targets: scaledTargets,
+                epochs: totalEpochs,
+                learningRate: learningRate,
+                batchSize: batchSize,
+                onBatchEnd: (epoch, epochs, batch, totalBatches, batchLoss) =>
+                {
+                    // ReSharper disable once AccessToDisposedClosure
+                    trainProgress.ReportTrainingStep(epoch, epochs, batch, totalBatches, batchLoss, checkpoint.BestLoss);
+                },
+                onEpochEnd: (epoch, loss) =>
+                {
+                    checkpoint.OnEpochEnd(epoch, loss);
+                },
+                shuffleEachEpoch: true,
+                optimizer: optimizerType,
+                seed: 42,
+                minLearningRate: minLearningRate);
+        }
+
+        Message.Normal($"Чекпоинт: лучшая модель сохранена на эпохе {checkpoint.BestEpoch} (Best Loss = {checkpoint.BestLoss:F6}, сохранений: {checkpoint.SaveCount}).");
+    }
+
+    private static void Train(NeuralNetModel model, Dataset data, int totalEpochs, int batchSize, double learningRate = 0.002, double minLearningRate = 0.00001, OptimizerType optimizerType = OptimizerType.Adam)
+    {
+        (double[][] scaledInputs, double[][] scaledTargets) = GetDataScalers(data.Inputs, data.Targets, model);
         ModelCheckpoint checkpoint = new(model);
         using (ConsoleProgressBar trainProgress = new("Обучение модели"))
         {

@@ -1,6 +1,6 @@
-namespace NeuralNetwork
+﻿namespace NeuralNetwork
 {
-    public sealed class NeuralNet : IDisposable
+    public sealed class NeuralNetModel : IDisposable
     {
         private readonly ILayer[] LAYERS;
         private readonly int BASE_SEED;
@@ -38,7 +38,7 @@ namespace NeuralNetwork
             }
         }
 
-        internal NeuralNet(
+        internal NeuralNetModel(
             int inputSize,
             ILayer[] layers,
             string name,
@@ -621,7 +621,7 @@ namespace NeuralNetwork
             }
         }
 
-        public static NeuralNet Load(string filePath, ExecutionDevice? overrideDevice = null)
+        public static NeuralNetModel Load(string filePath, ExecutionDevice? overrideDevice = null)
         {
             if (string.IsNullOrWhiteSpace(filePath))
                 throw new ArgumentException("File path cannot be empty.", nameof(filePath));
@@ -668,7 +668,7 @@ namespace NeuralNetwork
             }
 
             string name = Path.GetFileNameWithoutExtension(filePath);
-            return new NeuralNet(inputSize, layers, name, device, baseSeed, gpuRatio);
+            return new NeuralNetModel(inputSize, layers, name, device, baseSeed, gpuRatio);
         }
 
         public void Dispose()

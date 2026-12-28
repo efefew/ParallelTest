@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 namespace NeuralNetwork
 {
@@ -8,7 +8,7 @@ namespace NeuralNetwork
     /// </summary>
     public sealed class ModelCheckpoint
     {
-        private readonly NeuralNet MODEL;
+        private readonly NeuralNetModel MODEL;
         private readonly string BEST_MODEL_PATH;
         private readonly string TEMP_MODEL_PATH;
         private readonly string INFO_PATH;
@@ -17,7 +17,7 @@ namespace NeuralNetwork
         public int BestEpoch { get; private set; } = -1;
         public int SaveCount { get; private set; }
 
-        public ModelCheckpoint(NeuralNet model)
+        public ModelCheckpoint(NeuralNetModel model)
         {
             string modelName = model.Name;
             MODEL = model ?? throw new ArgumentNullException(nameof(model));

@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text;
 
 namespace NeuralNetwork
@@ -16,7 +16,8 @@ namespace NeuralNetwork
             char delimiter = ';',
             string[] inputNames = null,
             string[] outputNames = null,
-            Action<int, int> onProgress = null)
+            Action<int, int> onProgress = null,
+            int saveCount = int.MaxValue)
         {
             if (string.IsNullOrWhiteSpace(filePath))
                 throw new ArgumentException("File path cannot be empty.", nameof(filePath));
@@ -42,10 +43,13 @@ namespace NeuralNetwork
             StringBuilder sb = new(1024);
 
             // Формирование заголовка CSV
-            sb.Append("SampleIndex");
             for (int i = 0; i < inputCount; i++)
             {
-                sb.Append(delimiter);
+                if (i != 0)
+                {
+                    sb.Append(delimiter);
+                }
+
                 sb.Append(inputNames != null && i < inputNames.Length && !string.IsNullOrWhiteSpace(inputNames[i])
                     ? inputNames[i]
                     : $"In_{i + 1}");
@@ -65,11 +69,12 @@ namespace NeuralNetwork
 
             writer.WriteLine(sb.ToString());
 
+            if (saveCount > sampleCount)
+                saveCount = sampleCount;
             // Построчная запись всех примеров
-            for (int row = 0; row < sampleCount; row++)
+            for (int row = 0; row < saveCount; row++)
             {
                 sb.Clear();
-                sb.Append(row);
 
                 double[] inRow = inputs[row];
                 double[] actRow = actualTargets[row];
@@ -77,7 +82,11 @@ namespace NeuralNetwork
 
                 for (int i = 0; i < inputCount; i++)
                 {
-                    sb.Append(delimiter);
+                    if (i != 0)
+                    {
+                        sb.Append(delimiter);
+                    }
+
                     sb.Append(inRow[i].ToString("G17", CultureInfo.InvariantCulture));
                 }
 

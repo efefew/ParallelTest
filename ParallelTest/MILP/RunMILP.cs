@@ -4,7 +4,7 @@ using static ConfigEbst;
 
 internal static partial class Milp
 {
-    internal static double RunNeuralNetwork(DataMilp data, NeuralNet model, DataScaler inScale, DataScaler outScale)
+    internal static double RunNeuralNetwork(DataMilp data, NeuralNetModel model, DataScaler inScale, DataScaler outScale)
     {
         int hotCount = data.HotStreams.Length;
         int coldCount = data.ColdStreams.Length;
@@ -43,7 +43,7 @@ internal static partial class Milp
 
         return totalCost;
     }
-    internal static double RunParallelCpuNeuralNetwork(DataMilp data, NeuralNet model, DataScaler inScale, DataScaler outScale)
+    internal static double RunParallelCpuNeuralNetwork(DataMilp data, NeuralNetModel model, DataScaler inScale, DataScaler outScale)
     {
         int hotCount = data.HotStreams.Length;
         int coldCount = data.ColdStreams.Length;
@@ -446,7 +446,7 @@ internal static partial class Milp
     /// <param name="data">Входящие данные</param>
     /// <param name="p">Точка, потенциально, для рекуператора</param>
     /// <returns></returns>
-    private static double CalculateOptimalHeatTransferNN(DataMilp data, Point p, NeuralNet model, DataScaler inScaler, DataScaler outScaler)
+    private static double CalculateOptimalHeatTransferNN(DataMilp data, Point p, NeuralNetModel model, DataScaler inScaler, DataScaler outScaler)
     {
         StageInDivision hotPoint = data.HotStreams[p.HotStream].Divisions[p.HotDivision].Stages[p.HotStage];
         StageInDivision coldPoint = data.ColdStreams[p.ColdStream].Divisions[p.ColdDivision].Stages[p.ColdStage];

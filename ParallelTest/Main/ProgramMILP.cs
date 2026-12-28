@@ -28,11 +28,11 @@ internal static partial class Program
         ExternalUtility[] coldExternalUtilities = [new("Cold", 303, 315, 1, 10)];
 
         DataMilp data = new(ebst, hotStreams, coldStreams, hotExternalUtilities, coldExternalUtilities);
-        Message.Normal(Milp.RunHen(data).ToString(CultureInfo.InvariantCulture));
-        Message.Normal(Milp.Run(data).ToString(CultureInfo.InvariantCulture));
-        Message.Normal(Milp.RunParallelHenCpu(data).ToString(CultureInfo.InvariantCulture));
-        //(_model, _inScale, _outScale) = Load("1");
-        Tests.CompareTestTimes(5, RunParallelHenCpu, RunHen);
+        //Message.Normal(Milp.RunHen(data).ToString(CultureInfo.InvariantCulture));
+        //Message.Normal(Milp.Run(data).ToString(CultureInfo.InvariantCulture));
+        //Message.Normal(Milp.RunParallelHenCpu(data).ToString(CultureInfo.InvariantCulture));
+        (_model, _inScale, _outScale) = Load("r2");
+        Tests.CompareTestTimes(5, RunParallelHenCpu, RunHen, RunNeuralNetwork, RunParallelCpuNeuralNetwork);
 
         return;
         void RunNeuralNetwork() => Milp.RunNeuralNetwork(data, _model, _inScale, _outScale);
@@ -40,6 +40,6 @@ internal static partial class Program
         void RunHen() => Milp.RunHen(data);
         void RunParallelHenCpu() => Milp.RunParallelHenCpu(data);
     }
-    private static NeuralNet _model;
+    private static NeuralNetModel _model;
     private static DataScaler _inScale, _outScale;
 }

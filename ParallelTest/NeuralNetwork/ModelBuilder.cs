@@ -1,4 +1,4 @@
-namespace NeuralNetwork
+﻿namespace NeuralNetwork
 {
     public class ModelBuilder
     {
@@ -128,11 +128,11 @@ namespace NeuralNetwork
             return this;
         }
         /// <summary>
-        /// Собирает и инициализирует готовую модель <see cref="NeuralNet"/> по заданной конфигурации слоёв.
+        /// Собирает и инициализирует готовую модель <see cref="NeuralNetModel"/> по заданной конфигурации слоёв.
         /// </summary>
-        /// <returns>Собранный экземпляр <see cref="NeuralNet"/>.</returns>
+        /// <returns>Собранный экземпляр <see cref="NeuralNetModel"/>.</returns>
         /// <exception cref="InvalidOperationException">Если в модель не добавлено ни одного слоя.</exception>
-        public NeuralNet Build()
+        public NeuralNetModel Build()
         {
             if (LAYER_FACTORIES.Count == 0)
                 throw new InvalidOperationException("Cannot build a model with zero layers.");
@@ -148,7 +148,7 @@ namespace NeuralNetwork
                 currentInputSize = layer.OutputSize;
             }
 
-            return new NeuralNet(INPUT_SIZE, layers, Name, _device, _seed, _gpuWorkloadRatio);
+            return new NeuralNetModel(INPUT_SIZE, layers, Name, _device, _seed, _gpuWorkloadRatio);
         }
     }
 }
