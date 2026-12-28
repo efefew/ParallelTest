@@ -11,7 +11,7 @@ internal static partial class Program
         //TestMyAlgoritm();
         //RunMilp();
         DataMilp data = GetTestMilpData();
-        CreateRandomDataset(data, 50_000_000, "deltaT_5");
+        CreateRandomDataset(data, 1_000_000, "deltaT_5");
         RunNeuralNetwork1();
         /*RunNeuralNetwork2();*/
         /*RunNeuralNetwork3_1();
