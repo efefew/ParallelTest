@@ -4,34 +4,34 @@ using NeuralNetwork;
 internal static partial class Program
 {
     private const string CSV = "RandomDataset.csv";
+    private static readonly string[] INPUT_NAMES = ["CFI", "CFJ", "CFUc", "CFUh", "C_gamma", "CA", "Ccu", "Chu", "Tcin", "Thin", "Thout", "Qh", "Qc", "Tcout", "FCPh", "FCPc"];
+    private static readonly string[] OUTPUT_NAMES = ["xArr", "sumArr"];
     public static void Main()
     {
         //TestMyAlgoritm();
-        //RunMilp();
-        //DataMilp data = GetTestMilpData();
-        //CreateRandomDataset(data, 5_000_000, "RandomDataset");
         //RunNeuralNetwork1();
-        RunNeuralNetwork2();
+        //RunMilp();
+        DataMilp data = GetTestMilpData();
+        CreateRandomDataset(data, 5_000_000, "deltaT_5");
+        //RunNeuralNetwork2();
 
-        RunNeuralNetwork3_1();
-        RunNeuralNetwork3_2();
+        //RunNeuralNetwork3_1();
+        //RunNeuralNetwork3_2();
 
-        RunNeuralNetwork4();
-        Shutdown();
+        //RunNeuralNetwork4();
+        //Shutdown();
     }
 
     private static void TestMyAlgoritm()
     {
-        int countInput = 17;
-        int countOutput = 2;
         Dataset allData;
         using (ConsoleProgressBar loadProgress = new("Чтение датасета"))
         {
             allData = ExcelData.LoadFromCsv(
                 endRow: 10000,
                 filePath: "results.csv",
-                inputColumnsCount: countInput,
-                outputColumnsCount: countOutput,
+                inputColumnsCount: INPUT_NAMES.Length,
+                outputColumnsCount: OUTPUT_NAMES.Length,
                 shiftOutput: 0,
                 onProgress: (cur, tot) => loadProgress.Report(cur, tot));
         }
@@ -96,12 +96,7 @@ internal static partial class Program
         });
         return outputs;
     }
-    private static readonly string[] ALL_HEADERS =
-[
-    "CFI", "CFJ", "CFUc", "CFUh", "C_gamma", "CA", "Ccu", "Chu",
-    "Tcin", "Thin", "Thout", "Qh", "Qc", "Tcout", "FCPh", "FCPc", "delTij",
-    "xArr", "sumArr", "flagArr"
-];
+
     private static Dataset GetRandomDataset(
 DataMilp data, int count,
 Action<int, int>? onProgress,
@@ -113,10 +108,8 @@ bool notifyEveryItem = false)
 
         Parallel.For(0, count, i =>
         {
-            Random localRng = new(HashCode.Combine(42, i)); // Детерминированный seed для каждой строки i
+            Random localRng = new(HashCode.Combine(42, i));
             (inputs[i], outputs[i]) = GetRandomData(data, localRng);
-            //TODO убрать всё где NAN
-
             if (onProgress != null)
             {
                 int current = Interlocked.Increment(ref completed);
@@ -126,9 +119,9 @@ bool notifyEveryItem = false)
         });
 
 
-        (List<double[]> validInputs, List<double[]> validOutputs) = RemoveNan(count, inputs, outputs);
+        (List<double[]> validInputs, List<double[]> validOutputs) = RemoveNotValid(count, inputs, outputs);
 
-        return new Dataset([.. validInputs], [.. validOutputs], 17, 3);
+        return new Dataset([.. validInputs], [.. validOutputs], INPUT_NAMES.Length, OUTPUT_NAMES.Length);
     }
     /// <summary>
     /// Фильтрация строк, где в output есть NaN (или Infinity)
@@ -137,25 +130,25 @@ bool notifyEveryItem = false)
     /// <param name="inputs"></param>
     /// <param name="outputs"></param>
     /// <returns></returns>
-    private static (List<double[]> validInputs, List<double[]> validOutputs) RemoveNan(int count, double[][] inputs, double[][] outputs)
+    private static (List<double[]> validInputs, List<double[]> validOutputs) RemoveNotValid(int count, double[][] inputs, double[][] outputs)
     {
         List<double[]> validInputs = new(count);
         List<double[]> validOutputs = new(count);
         for (int i = 0; i < count; i++)
         {
             double[] outRow = outputs[i];
-            bool hasNan = false;
+            bool valid = true;
 
             for (int j = 0; j < outRow.Length; j++)
             {
                 if (double.IsNaN(outRow[j])) // или !double.IsFinite(outRow[j])
                 {
-                    hasNan = true;
+                    valid = false;
                     break;
                 }
             }
 
-            if (!hasNan)
+            if (valid)
             {
                 validInputs.Add(inputs[i]);
                 validOutputs.Add(outRow);
@@ -173,7 +166,7 @@ bool notifyEveryItem = false)
         var templateHeater = templateData.HotExternalUtilities[Milp.ID_HEATER];
 
         // 1. Минимальный температурный напор delTij (в широком диапазоне)
-        double delTij = NextDouble(rng, 2.0, 25.0);
+        double delTij = 5;//NextDouble(rng, 2.0, 25.0);
 
         // 2. Коэффициенты теплоотдачи [кВт/(м2·К)] и стоимостные параметры
         double cfi = NextDouble(rng, 0.2, 5.0);     // input[0]
@@ -181,9 +174,9 @@ bool notifyEveryItem = false)
         double cfuc = NextDouble(rng, 0.2, 5.0);    // input[2]
         double cfuh = NextDouble(rng, 0.2, 5.0);    // input[3]
         double cGamma = NextDouble(rng, 0.4, 0.9);  // input[4] (показатель степени площади)
-        double ca = NextDouble(rng, 100.0, 1500.0); // input[5] (стоимостной коэфф. теплообменника)
-        double ccu = NextDouble(rng, 1.0, 50.0);    // input[6] (стоимость холодной утилиты)
-        double chu = NextDouble(rng, 10.0, 200.0);  // input[7] (стоимость горячей утилиты)
+        double ca = NextDouble(rng, 300.0, 2500.0); // input[5] (стоимостной коэфф. теплообменника)
+        double ccu = NextDouble(rng, 1.0, 80.0);    // input[6] (стоимость холодной утилиты)
+        double chu = NextDouble(rng, 80.0, 350.0);  // input[7] (стоимость горячей утилиты)
 
         // 3. Границы температур с учётом ограничений R2, C2 и возможности рекуперации
         // Ограничение C2: Thout >= Tcuin + delTij
@@ -217,7 +210,7 @@ bool notifyEveryItem = false)
             cGamma, ca, ccu, chu,
             tcin, thin, thout,
             qh, qc, tcout,
-            fcph, fcpc, delTij
+            fcph, fcpc/*, delTij*/
         ];
 
         // 5. Создание локальных копий для потокобезопасного расчёта
@@ -238,7 +231,7 @@ bool notifyEveryItem = false)
         ConfigEbst configEbst = templateData.Ebst;
         configEbst.CGamma = input[4];
         configEbst.CostCoeff = input[5];
-        configEbst.MinDeltaT = input[16];
+        //configEbst.MinDeltaT = input[16];
 
         Point p = new(0, 0, 0, 0, 0, 0);
         var srcHot = templateData.HotStreams[p.HotStream].Divisions[p.HotDivision].Stages[p.HotStage];
@@ -290,8 +283,8 @@ bool notifyEveryItem = false)
         HenOptimizationData dataOptimization = new(ebst, localData, hotPoint, coldPoint);
         HenOptimization henOptimization = new(dataOptimization);
         HenOptimization.OptimResult result = henOptimization.HEN_optim_EBST(heatLoadRecuperator);
-
-        return (input, [result.XEbst![0], result.SumEbst, (int)result.Exitflag]);
+        if (result.Exitflag is not ExitflagType.Success) result.SumEbst = double.NaN;
+        return (input, [result.XEbst![0], result.SumEbst/*, (int)result.Exitflag*/]);
     }
 
     private static double NextDouble(Random rng, double min, double max)
@@ -376,12 +369,9 @@ bool notifyEveryItem = false)
         HenOptimizationData dataOptimization = new(ebst, localData, hotPoint, coldPoint);
         HenOptimization henOptimization = new(dataOptimization);
         HenOptimization.OptimResult result = henOptimization.HEN_optim_EBST(heatLoadRecuperator);
-
+        if (result.Exitflag is not ExitflagType.Success) result.SumEbst = double.NaN;
         return [result.XEbst![0], result.SumEbst/*, (int)result.Exitflag*/];
     }
-
-    private static readonly string[] INPUT_NAMES = ["CFI", "CFJ", "CFUc", "CFUh", "C_gamma", "CA", "Ccu", "Chu", "Tcin", "Thin", "Thout", "Qh", "Qc", "Tcout", "FCPh", "FCPc", "delTij"];
-    private static readonly string[] OUTPUT_NAMES = ["xArr", "sumArr"];
     private static void CreateRandomDataset(DataMilp data, int count, string filename)
     {
         Dataset allData;
@@ -398,7 +388,7 @@ bool notifyEveryItem = false)
             ExcelData.SaveDatasetToCsv(
                 allData,
                 filename,
-                ALL_HEADERS,
+                [.. INPUT_NAMES, .. OUTPUT_NAMES],
                 onProgress: (cur, tot) => saveProgress.Report(cur, tot));
         }
         Message.Normal($"Датасет создан");
@@ -407,18 +397,14 @@ bool notifyEveryItem = false)
     {
         const string MODEL_NAME = "RandomDataset";
         Logger.Set(MODEL_NAME);
-        int countInput = 17;
-        int countOutput = 2;
-        (Dataset trainData,Dataset testData) = LoadDataset(CSV, countInput, countOutput);
-
-
-        NeuralNet model = new ModelBuilder(inputSize: countInput, MODEL_NAME)
+        (Dataset trainData,Dataset testData) = LoadDataset(CSV, INPUT_NAMES.Length, OUTPUT_NAMES.Length);
+        NeuralNet model = new ModelBuilder(inputSize: INPUT_NAMES.Length, MODEL_NAME)
             .WithSeed(42)
             .WithExecutionDevice(ExecutionDevice.CpuAndGpu)
             .AddMishLayer(128)
             .AddSwishLayer(128)
             .AddSwishLayer(64)
-            .AddLinearOutput(countOutput)
+            .AddLinearOutput(OUTPUT_NAMES.Length)
             .Build();
 
         (double[][] scaledInputs, double[][] scaledTargets) = GetDataScalers(trainData.Inputs, trainData.Targets, model);
@@ -430,18 +416,15 @@ bool notifyEveryItem = false)
         const string MODEL_NAME = "r2";
         Logger.Set(MODEL_NAME);
         Message.Log("Больше размер модели, эпох, батчей. Минимальный learningRate");
-        (Dataset trainData, Dataset testData) = LoadDataset(CSV, 17, 2);
-        int countInput = trainData.Inputs[0].Length;
-        int countOutput = trainData.Targets[0].Length;
-
-        NeuralNet model = new ModelBuilder(inputSize: countInput, MODEL_NAME)
+        (Dataset trainData, Dataset testData) = LoadDataset(CSV, INPUT_NAMES.Length, OUTPUT_NAMES.Length);
+        NeuralNet model = new ModelBuilder(inputSize: INPUT_NAMES.Length, MODEL_NAME)
             .WithSeed(42)
             .WithExecutionDevice(ExecutionDevice.CpuAndGpu)
             .AddMishLayer(256)
             .AddSwishLayer(256)
             .AddSwishLayer(128)
             .AddSwishLayer(64)
-            .AddLinearOutput(countOutput)
+            .AddLinearOutput(OUTPUT_NAMES.Length)
             .Build();
 
         (double[][] scaledInputs, double[][] scaledTargets) = GetDataScalers(trainData.Inputs, trainData.Targets, model);
@@ -453,17 +436,14 @@ bool notifyEveryItem = false)
         const string MODEL_NAME = "r3_1";
         Logger.Set(MODEL_NAME);
         Message.Log("Разделить обучение на две независимые модели. Часть 1");
-        (Dataset trainData, Dataset testData) = LoadDataset(CSV, 17, 1);
-        int countInput = trainData.Inputs[0].Length;
-        int countOutput = trainData.Targets[0].Length;
-
-        NeuralNet model = new ModelBuilder(inputSize: countInput, MODEL_NAME)
+        (Dataset trainData, Dataset testData) = LoadDataset(CSV, INPUT_NAMES.Length, 1);
+        NeuralNet model = new ModelBuilder(inputSize: INPUT_NAMES.Length, MODEL_NAME)
             .WithSeed(42)
             .WithExecutionDevice(ExecutionDevice.CpuAndGpu)
             .AddMishLayer(128)
             .AddSwishLayer(128)
             .AddSwishLayer(64)
-            .AddLinearOutput(countOutput)
+            .AddLinearOutput(OUTPUT_NAMES.Length)
             .Build();
 
         (double[][] scaledInputs, double[][] scaledTargets) = GetDataScalers(trainData.Inputs, trainData.Targets, model);
@@ -475,17 +455,14 @@ bool notifyEveryItem = false)
         const string MODEL_NAME = "r3_2";
         Logger.Set(MODEL_NAME);
         Message.Log("Разделить обучение на две независимые модели. Часть 2");
-        (Dataset trainData, Dataset testData) = LoadDataset(CSV, 17, 1, 1);
-        int countInput = trainData.Inputs[0].Length;
-        int countOutput = trainData.Targets[0].Length;
-
-        NeuralNet model = new ModelBuilder(inputSize: countInput, MODEL_NAME)
+        (Dataset trainData, Dataset testData) = LoadDataset(CSV, INPUT_NAMES.Length, 1, 1);
+        NeuralNet model = new ModelBuilder(inputSize: INPUT_NAMES.Length, MODEL_NAME)
             .WithSeed(42)
             .WithExecutionDevice(ExecutionDevice.CpuAndGpu)
             .AddMishLayer(128)
             .AddSwishLayer(128)
             .AddSwishLayer(64)
-            .AddLinearOutput(countOutput)
+            .AddLinearOutput(OUTPUT_NAMES.Length)
             .Build();
 
         (double[][] scaledInputs, double[][] scaledTargets) = GetDataScalers(trainData.Inputs, trainData.Targets, model);
@@ -497,17 +474,14 @@ bool notifyEveryItem = false)
         const string MODEL_NAME = "r4";
         Logger.Set(MODEL_NAME);
         Message.Log("Больше эпох.");
-        (Dataset trainData, Dataset testData) = LoadDataset(CSV, 17, 2);
-        int countInput = trainData.Inputs[0].Length;
-        int countOutput = trainData.Targets[0].Length;
-
-        NeuralNet model = new ModelBuilder(inputSize: countInput, MODEL_NAME)
+        (Dataset trainData, Dataset testData) = LoadDataset(CSV, INPUT_NAMES.Length, OUTPUT_NAMES.Length);
+        NeuralNet model = new ModelBuilder(inputSize: INPUT_NAMES.Length, MODEL_NAME)
             .WithSeed(42)
             .WithExecutionDevice(ExecutionDevice.CpuAndGpu)
             .AddMishLayer(128)
             .AddSwishLayer(128)
             .AddSwishLayer(64)
-            .AddLinearOutput(countOutput)
+            .AddLinearOutput(OUTPUT_NAMES.Length)
             .Build();
 
         (double[][] scaledInputs, double[][] scaledTargets) = GetDataScalers(trainData.Inputs, trainData.Targets, model);

@@ -28,11 +28,11 @@ internal static partial class Program
         ExternalUtility[] coldExternalUtilities = [new("Cold", 303, 315, 1, 10)];
 
         DataMilp data = new(ebst, hotStreams, coldStreams, hotExternalUtilities, coldExternalUtilities);
-        Message.Normal(Milp.RunHen(data).ToString(CultureInfo.InvariantCulture));
-        Message.Normal(Milp.Run(data).ToString(CultureInfo.InvariantCulture));
-        Message.Normal(Milp.RunParallelHenCpu(data).ToString(CultureInfo.InvariantCulture));
-        //(_model, _inScale, _outScale) = Load("1");
-        Tests.CompareTestTimes(5, RunParallelHenCpu, RunHen);
+        //Message.Normal(Milp.RunHen(data).ToString(CultureInfo.InvariantCulture));
+        //Message.Normal(Milp.Run(data).ToString(CultureInfo.InvariantCulture));
+        //Message.Normal(Milp.RunParallelHenCpu(data).ToString(CultureInfo.InvariantCulture));
+        (_model, _inScale, _outScale) = Load("RandomDataset");
+        Tests.CompareTestTimes(1, RunHen, RunNeuralNetwork);
 
         return;
         void RunNeuralNetwork() => Milp.RunNeuralNetwork(data, _model, _inScale, _outScale);
