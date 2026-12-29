@@ -177,8 +177,8 @@ internal static partial class Program
     {
         int countInput = inputs[0].Length;
         int countOutput = targets[0].Length;
-        DataScaler inputScaler = new(featureCount: countInput, inputMode);
-        DataScaler outputScaler = new(featureCount: countOutput, outputMode);
+        DataScaler inputScaler = new(featureCount: countInput, inputMode, logFeatureIndices: [11, 12, 14, 15]);
+        DataScaler outputScaler = new(featureCount: countOutput, outputMode, logFeatureIndices: [0, 1]);
 
         double[][] scaledInputs = inputScaler.FitTransform(inputs);
         double[][] scaledOutput = outputScaler.FitTransform(targets);
@@ -203,8 +203,8 @@ internal static partial class Program
     {
         NeuralNetModel model = LoadModelOnly(modelName);
         (DataScaler inScaler, DataScaler outScaler) = Load(model);
-        double[][] scaledInputs = inScaler.FitTransform(data.Inputs);
-        double[][] scaledOutput = outScaler.FitTransform(data.Targets);
+        double[][] scaledInputs = inScaler.Transform(data.Inputs);
+        double[][] scaledOutput = outScaler.Transform(data.Targets);
         ModelCheckpoint checkpoint = new(model);
         using (ConsoleProgressBar trainProgress = new("Обучение модели"))
         {

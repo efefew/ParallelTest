@@ -1,6 +1,7 @@
 ﻿using Excel;
 using HenSQP;
 using NeuralNetwork;
+
 internal static partial class Program
 {
     private const string CSV = "deltaT_5.csv";
@@ -16,8 +17,6 @@ internal static partial class Program
         // 2. Затем запустите сравнение в MILP:
         RunMilp();
         //Shutdown();
-
-
     }
 
     private static void TestMyAlgoritm()
@@ -64,11 +63,12 @@ internal static partial class Program
             new(1.76, 391, 392, 18498.4, [0.65, 0.35], coldDivisions),
             new(1.84, 353, 354, 16347.9, [0.66, 0.34], coldDivisions)
         ];
-        ExternalUtility[] hotExternalUtilities = [new("Hot", 230, 200, 1, 1)];
-        ExternalUtility[] coldExternalUtilities = [new("Cold", 80, 90, 1, 1)];
 
-        DataMilp data = new(ebst, hotStreams, coldStreams, hotExternalUtilities, coldExternalUtilities);
-        return data;
+        // Единая температурная шкала (Кельвины), совпадающая с RunMilp()
+        ExternalUtility[] hotExternalUtilities = [new("Hot", 627, 626, 2.5, 100)];
+        ExternalUtility[] coldExternalUtilities = [new("Cold", 303, 315, 1, 10)];
+
+        return new DataMilp(ebst, hotStreams, coldStreams, hotExternalUtilities, coldExternalUtilities);
     }
 
     private static double[][] GetDataset(
@@ -96,9 +96,10 @@ internal static partial class Program
     }
 
     private static Dataset GetRandomDataset(
-DataMilp data, int count,
-Action<int, int>? onProgress,
-bool notifyEveryItem = false)
+        DataMilp data,
+        int count,
+        Action<int, int>? onProgress,
+        bool notifyEveryItem = false)
     {
         double[][] inputs = new double[count][];
         double[][] outputs = new double[count][];
@@ -116,19 +117,14 @@ bool notifyEveryItem = false)
             }
         });
 
-
         (List<double[]> validInputs, List<double[]> validOutputs) = RemoveNotValid(count, inputs, outputs);
-
         return new Dataset([.. validInputs], [.. validOutputs], INPUT_NAMES.Length, OUTPUT_NAMES.Length);
     }
-    /// <summary>
-    /// Фильтрация строк, где в output есть NaN (или Infinity)
-    /// </summary>
-    /// <param name="count"></param>
-    /// <param name="inputs"></param>
-    /// <param name="outputs"></param>
-    /// <returns></returns>
-    private static (List<double[]> validInputs, List<double[]> validOutputs) RemoveNotValid(int count, double[][] inputs, double[][] outputs)
+
+    private static (List<double[]> validInputs, List<double[]> validOutputs) RemoveNotValid(
+        int count,
+        double[][] inputs,
+        double[][] outputs)
     {
         List<double[]> validInputs = new(count);
         List<double[]> validOutputs = new(count);
@@ -139,7 +135,7 @@ bool notifyEveryItem = false)
 
             for (int j = 0; j < outRow.Length; j++)
             {
-                if (double.IsNaN(outRow[j])) // или !double.IsFinite(outRow[j])
+                if (!double.IsFinite(outRow[j]))
                 {
                     valid = false;
                     break;
@@ -163,10 +159,9 @@ bool notifyEveryItem = false)
         var templateCooler = templateData.ColdExternalUtilities[Milp.ID_COOLER];
         var templateHeater = templateData.HotExternalUtilities[Milp.ID_HEATER];
 
-        // 1. Минимальный температурный напор delTij (в широком диапазоне)
-        double delTij = 5;//NextDouble(rng, 2.0, 25.0);
+        double delTij = 5.0;
 
-        // 2. Коэффициенты теплоотдачи [кВт/(м2·К)] и стоимостные параметры
+        // 1. Коэффициенты теплоотдачи [кВт/(м2·К)] и стоимостные параметры с запасом под реальные MILP-данные
         double cfi = NextDouble(rng, 0.2, 5.0);       // input[0]
         double cfj = NextDouble(rng, 0.2, 5.0);       // input[1]
         double cfuc = NextDouble(rng, 0.2, 5.0);      // input[2]
@@ -200,16 +195,19 @@ bool notifyEveryItem = false)
         double qh = maxQh * NextDouble(rng, 0.1, 1.0);
         double qc = maxQc * NextDouble(rng, 0.1, 1.0);
 
+        fcph = qh / (thin - thout);
+        fcpc = qc / (tcout - tcin);
+
         double[] input =
         [
             cfi, cfj, cfuc, cfuh,
             cGamma, ca, ccu, chu,
             tcin, thin, thout,
             qh, qc, tcout,
-            fcph, fcpc/*, delTij*/
+            fcph, fcpc
         ];
 
-        // 5. Создание локальных копий для потокобезопасного расчёта
+        // 4. Создание локальных копий для потокобезопасного расчёта
         ExternalUtility cooler = new(
             templateCooler.Name,
             templateCooler.TemperatureIn,
@@ -280,23 +278,23 @@ bool notifyEveryItem = false)
         HenOptimization henOptimization = new(dataOptimization);
         HenOptimization.OptimResult result = henOptimization.HEN_optim_EBST(heatLoadRecuperator);
         if (result.Exitflag is not ExitflagType.Success) result.SumEbst = double.NaN;
-        return (input, [result.XEbst![0], result.SumEbst/*, (int)result.Exitflag*/]);
+        return (input, [result.XEbst![0], result.SumEbst]);
     }
+    private static double NextDouble(Random rng, double min, double max)
+        => min >= max ? min : min + rng.NextDouble() * (max - min);
+
     private static double NextLogDouble(Random rng, double min, double max)
     {
         double logMin = Math.Log(min);
         double logMax = Math.Log(max);
         return Math.Exp(logMin + rng.NextDouble() * (logMax - logMin));
     }
-    private static double NextDouble(Random rng, double min, double max)
-        => min >= max ? min : min + rng.NextDouble() * (max - min);
 
     public static double[] GetHenOutput(double[] input, DataMilp templateData)
     {
         if (input == null)
             throw new ArgumentNullException(nameof(input));
 
-        // Локальные копии утилит и конфига для исключения гонок между потоками
         var templateCooler = templateData.ColdExternalUtilities[Milp.ID_COOLER];
         var templateHeater = templateData.HotExternalUtilities[Milp.ID_HEATER];
 
@@ -317,9 +315,9 @@ bool notifyEveryItem = false)
         ConfigEbst configEbst = templateData.Ebst;
         configEbst.CGamma = input[4];
         configEbst.CostCoeff = input[5];
-        configEbst.MinDeltaT = input[16];
+        if (input.Length > 16)
+            configEbst.MinDeltaT = input[16];
 
-        // Локальные копии точек потоков
         Point p = new(0, 0, 0, 0, 0, 0);
         var srcHot = templateData.HotStreams[p.HotStream].Divisions[p.HotDivision].Stages[p.HotStage];
         var srcCold = templateData.ColdStreams[p.ColdStream].Divisions[p.ColdDivision].Stages[p.ColdStage];
