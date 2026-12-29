@@ -464,12 +464,18 @@ internal static partial class Milp
             hotPoint.HeatCapacity, coldPoint.HeatCapacity/*, data.Ebst.MinDeltaT*/
         ];
 
-        // Защита от экстраполяции: если вход выходит за границы обучения нейросети,
-        // передаём расчёт этой конкретной пары в точный решатель HEN_optim_EBST
-        if (!inScaler.IsInBounds(input))
+        // 1. Физическая проверка: обучалась ли сеть на таких температурных соотношениях
+        double minDeltaT = data.Ebst.MinDeltaT;
+        bool canRecuperate = hotPoint.TemperatureIn >= coldPoint.TemperatureIn + minDeltaT
+                             && hotPoint.TemperatureIn > hotPoint.TemperatureOut
+                             && coldPoint.TemperatureOut > coldPoint.TemperatureIn;
+
+        if (!canRecuperate || !inScaler.IsInBounds(input))
         {
+            if (!canRecuperate) Message.Normal("cant Recuperate");
             return CalculateOptimalHeatTransferHEN(data, p);
         }
+
         double[] output = Program.Run(input, model, inScaler, outScaler);
         return output[1];
     }

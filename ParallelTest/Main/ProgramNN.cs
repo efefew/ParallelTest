@@ -168,6 +168,86 @@ internal static partial class Program
         }
         return string.Join(", ", parts);
     }
+    private static (double[][] scaledInputs, double[][] scaledTargets) GetCustomDataScalers(
+        double[][] inputs,
+        double[][] targets,
+        NeuralNetModel model,
+        int shiftOutput = 0)
+    {
+        int countInput = inputs[0].Length;   // 16
+        int countOutput = targets[0].Length; // 2 (или 1)
+
+        double coolerTin = 303.0;
+        double heaterTin = 627.0;
+        double delTij = 5.0;
+
+        double minAllowedThout = coolerTin + delTij + 0.1;   // 308.1
+        double maxAllowedTcout = heaterTin - delTij - 0.1;   // 621.9
+        double minPossibleTcin = 275.0;
+        double maxPossibleTcin = maxAllowedTcout - 5.0;      // 616.9
+        double minAllowedThin = minAllowedThout + 1.0;       // 309.1
+        double maxAllowedThin = 900.0;
+
+        // Точные границы с учётом qh = maxQh * [0.1..1.0] и fcph = qh / (thin - thout)
+        double[] inputMin =
+        [
+            0.2, 0.2, 0.2, 0.2,
+        0.55, 250.0, 1.0, 50.0,
+        minPossibleTcin, minAllowedThin, minAllowedThout,
+        0.005, 0.005, minPossibleTcin + 1.0,
+        0.005, 0.005
+        ];
+
+        double[] inputMax =
+        [
+            5.0, 5.0, 5.0, 5.0,
+        0.99, 2500.0, 100.0, 350.0,
+        maxPossibleTcin, maxAllowedThin, maxAllowedTcout,
+        45000.0, 45000.0, maxAllowedTcout,
+        45000.0, 45000.0
+        ];
+
+        // Предельные границы для [xArr, sumArr]
+        // xArr (нагрузка рекуператора) <= min(maxQh, maxQc) = 45000.0
+        double[] fullOutputMin = [0.0, 0.0];
+        double[] fullOutputMax = [45000.0, 50_000_000.0];
+        int[] fullLogIndices = [0, 1];
+
+        double[] outputMin = new double[countOutput];
+        double[] outputMax = new double[countOutput];
+        List<int> activeLogIndices = new(countOutput);
+
+        for (int i = 0; i < countOutput; i++)
+        {
+            int srcIdx = i + shiftOutput;
+            outputMin[i] = fullOutputMin[srcIdx];
+            outputMax[i] = fullOutputMax[srcIdx];
+            if (fullLogIndices.Contains(srcIdx))
+                activeLogIndices.Add(i);
+        }
+
+        DataScaler inputScaler = new(
+            featureCount: countInput,
+            mode: ScalingMode.MinMaxMinusOneToOne,
+            logFeatureIndices: [11, 12, 14, 15]);
+        inputScaler.SetManualBounds(inputMin, inputMax);
+
+        DataScaler targetScaler = new(
+            featureCount: countOutput,
+            mode: ScalingMode.MinMaxZeroToOne,
+            logFeatureIndices: [.. activeLogIndices]);
+        targetScaler.SetManualBounds(outputMin, outputMax);
+
+        inputScaler.Save($@".\{model.Name}\input_{model.Name}.bin");
+        targetScaler.Save($@".\{model.Name}\target_{model.Name}.bin");
+
+        double[][] scaledInputs = inputScaler.Transform(inputs);
+        double[][] scaledTargets = targetScaler.Transform(targets);
+
+        return (scaledInputs, scaledTargets);
+    }
+
+
     private static  (double[][] scaledInputs, double[][] scaledTargets) GetDataScalers(
         double[][] inputs,
         double[][] targets,
@@ -234,7 +314,7 @@ internal static partial class Program
 
     private static void Train(NeuralNetModel model, Dataset data, int totalEpochs, int batchSize, double learningRate = 0.002, double minLearningRate = 0.00001, OptimizerType optimizerType = OptimizerType.Adam)
     {
-        (double[][] scaledInputs, double[][] scaledTargets) = GetDataScalers(data.Inputs, data.Targets, model);
+        (double[][] scaledInputs, double[][] scaledTargets) = GetCustomDataScalers(data.Inputs, data.Targets, model);
         ModelCheckpoint checkpoint = new(model);
         using (ConsoleProgressBar trainProgress = new("Обучение модели"))
         {

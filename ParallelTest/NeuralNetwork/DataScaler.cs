@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 
 namespace NeuralNetwork
 {
@@ -47,6 +47,24 @@ namespace NeuralNetwork
             MeanValues = new double[featureCount];
             StdValues = new double[featureCount];
         }
+        public void SetManualBounds(double[] minValues, double[] maxValues)
+        {
+            if (minValues == null || maxValues == null)
+                throw new ArgumentNullException();
+            if (minValues.Length != FeatureCount || maxValues.Length != FeatureCount)
+                throw new ArgumentException($"Ожидалась длина {FeatureCount}.");
+
+            for (int i = 0; i < FeatureCount; i++)
+            {
+                if (maxValues[i] < minValues[i])
+                    throw new ArgumentException($"Max ({maxValues[i]}) меньше Min ({minValues[i]}) для признака #{i}.");
+
+                MinValues[i] = PreProcess(minValues[i], i);
+                MaxValues[i] = PreProcess(maxValues[i], i);
+            }
+            IsFitted = true;
+        }
+
 
         private double PreProcess(double val, int f)
             => LogFeatures[f] ? Math.Log(Math.Max(0.0, val) + 1.0) : val;
@@ -107,14 +125,20 @@ namespace NeuralNetwork
         {
             EnsureFitted();
             if (rawSample == null || rawSample.Length != FeatureCount)
+            {
+                Message.Normal($"Sample must have length {FeatureCount}. Provided length: {rawSample?.Length ?? 0}.");
                 return false;
+            }
 
             for (int f = 0; f < FeatureCount; f++)
             {
                 double val = PreProcess(rawSample[f], f);
                 double margin = (MaxValues[f] - MinValues[f]) * toleranceRatio;
                 if (val < MinValues[f] - margin || val > MaxValues[f] + margin)
+                {
+                    Message.Normal($"Признак #{f}: значение {rawSample[f]} (лог: {val}) выходит за пределы [{MinValues[f]}, {MaxValues[f]}] с допуском {toleranceRatio * 100}%.");
                     return false;
+                }
             }
             return true;
         }

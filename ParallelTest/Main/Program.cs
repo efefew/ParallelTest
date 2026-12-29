@@ -10,9 +10,9 @@ internal static partial class Program
     public static void Main()
     {
         // 1. Сначала сгенерируйте новый датасет в Кельвинах и обучите модель с нуля (удалив старые deltaT_5.csv и папку deltaT_5_NN1):
-        DataMilp data = GetTestMilpData();
-        CreateRandomDataset(data, 1_000_000, CSV);
-        RunNeuralNetwork1();
+        //DataMilp data = GetTestMilpData();
+        //CreateRandomDataset(data, 1_000_000, CSV);
+        //RunNeuralNetwork1();
 
         // 2. Затем запустите сравнение в MILP:
         RunMilp();
@@ -154,7 +154,6 @@ internal static partial class Program
 
         return (validInputs, validOutputs);
     }
-
 
     public static (double[] input, double[] output) GetRandomData(DataMilp templateData, Random? rng = null)
     {
