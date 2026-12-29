@@ -188,7 +188,7 @@ internal static partial class Milp
                             for (int cDivId = 0; cDivId < cDivsLen; cDivId++)
                             {
                                 Point point = new(hStreamId, hStageId, hDivId, cStreamId, cStageId, cDivId);
-                                totalCost += CalculateOptimalHeatTransfer2(data, point);
+                                totalCost += CalculateOptimalHeatTransferHEN(data, point);
                             }
                         }
                     }
@@ -235,7 +235,7 @@ internal static partial class Milp
                             for (int cDivId = 0; cDivId < cDivsLen; cDivId++)
                             {
                                 Point point = new(hStreamId, hStageId, hDivId, cStreamId, cStageId, cDivId);
-                                localSum += CalculateOptimalHeatTransfer2(data, point);
+                                localSum += CalculateOptimalHeatTransferHEN(data, point);
                             }
                         }
                     }
@@ -367,7 +367,7 @@ internal static partial class Milp
                 EBST5(coldPoint, ebst, hotPoint);
         }
     }
-    private static double CalculateOptimalHeatTransfer2(DataMilp data, Point p)
+    private static double CalculateOptimalHeatTransferHEN(DataMilp data, Point p)
     {
         StageInDivision hotPoint = data.HotStreams[p.HotStream].Divisions[p.HotDivision].Stages[p.HotStage];
         StageInDivision coldPoint = data.ColdStreams[p.ColdStream].Divisions[p.ColdDivision].Stages[p.ColdStage];
@@ -452,6 +452,7 @@ internal static partial class Milp
         StageInDivision coldPoint = data.ColdStreams[p.ColdStream].Divisions[p.ColdDivision].Stages[p.ColdStage];
         var cooler = data.ColdExternalUtilities[ID_COOLER];
         var heater = data.HotExternalUtilities[ID_HEATER];
+
         double[] input =
         [
             hotPoint.WaterEquivalent, coldPoint.WaterEquivalent,
@@ -462,6 +463,13 @@ internal static partial class Milp
             hotPoint.TemperatureOut, hotPoint.HeatLoad, coldPoint.HeatLoad, coldPoint.TemperatureOut,
             hotPoint.HeatCapacity, coldPoint.HeatCapacity/*, data.Ebst.MinDeltaT*/
         ];
+
+        // Защита от экстраполяции: если вход выходит за границы обучения нейросети,
+        // передаём расчёт этой конкретной пары в точный решатель HEN_optim_EBST
+        if (!inScaler.IsInBounds(input))
+        {
+            return CalculateOptimalHeatTransferHEN(data, p);
+        }
         double[] output = Program.Run(input, model, inScaler, outScaler);
         return output[1];
     }

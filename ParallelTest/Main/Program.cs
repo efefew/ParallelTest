@@ -122,9 +122,9 @@ internal static partial class Program
     }
 
     private static (List<double[]> validInputs, List<double[]> validOutputs) RemoveNotValid(
-        int count,
-        double[][] inputs,
-        double[][] outputs)
+            int count,
+            double[][] inputs,
+            double[][] outputs)
     {
         List<double[]> validInputs = new(count);
         List<double[]> validOutputs = new(count);
@@ -149,8 +149,12 @@ internal static partial class Program
             }
         }
 
+        double validPercent = count > 0 ? (validInputs.Count * 100.0) / count : 0.0;
+        Message.Normal($"Валидных примеров добавлено: {validInputs.Count} из {count} ({validPercent:F2}%)");
+
         return (validInputs, validOutputs);
     }
+
 
     public static (double[] input, double[] output) GetRandomData(DataMilp templateData, Random? rng = null)
     {
@@ -171,18 +175,24 @@ internal static partial class Program
         double ccu = NextDouble(rng, 1.0, 100.0);     // input[6] (покрывает Ccu = 10)
         double chu = NextDouble(rng, 50.0, 350.0);    // input[7] (покрывает Chu = 100)
 
-        // 2. Границы температур в Кельвинах с учётом ограничений R2, C2 и возможности рекуперации
-        double minAllowedThout = templateCooler.TemperatureIn + delTij + 0.1; // >= 308.1 K
-        double maxAllowedTcout = templateHeater.TemperatureIn - delTij - 0.1; // <= 621.9 K
+        // 2. Широкие границы температур в Кельвинах (от 275 K до 900 K)
+        // Привязываем нижнюю границу Thout и верхнюю Tcout к температурам утилит из templateData, 
+        // чтобы не плодить заведомо неразрешимые задачи (нарушение ограничений C2 и R2), 
+        // но разрешаем самим потокам варьироваться в широком диапазоне:
+        double coolerTin = templateCooler.TemperatureIn; // например, 303 K (или задайте константу, например 280.0)
+        double heaterTin = templateHeater.TemperatureIn; // например, 627 K (или задайте константу, например 850.0)
 
-        double minPossibleTcin = Math.Max(275.0, templateCooler.TemperatureIn - 20.0); // от 283 K
+        double minAllowedThout = coolerTin + delTij + 0.1;
+        double maxAllowedTcout = heaterTin - delTij - 0.1;
+
+        double minPossibleTcin = 275.0; // ~2 °C (ниже температуры холодильника — допустимо)
         double maxPossibleTcin = maxAllowedTcout - 5.0;
         double tcin = NextDouble(rng, minPossibleTcin, maxPossibleTcin);
         double tcout = NextDouble(rng, tcin + 1.0, maxAllowedTcout);
 
-        double thout = NextDouble(rng, minAllowedThout, Math.Max(minAllowedThout + 1.0, maxAllowedTcout));
+        double thout = NextDouble(rng, minAllowedThout, maxAllowedTcout);
         double minAllowedThin = Math.Max(thout + 1.0, tcin + delTij + 0.5);
-        double maxAllowedThin = Math.Max(minAllowedThin + 5.0, templateHeater.TemperatureIn + 20.0);
+        double maxAllowedThin = 900.0; // ~627 °C (выше температуры нагревателя — допустимо)
         double thin = NextDouble(rng, minAllowedThin, maxAllowedThin);
 
         // 3. Логарифмическое сэмплирование FCP, чтобы покрыть и малые потоки, и изотермические (dT = 1 K, Q = 33020 кВт)
