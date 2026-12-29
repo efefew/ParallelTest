@@ -8,15 +8,14 @@ internal static partial class Program
     private static readonly string[] OUTPUT_NAMES = ["xArr", "sumArr"];
     public static void Main()
     {
-        //TestMyAlgoritm();
-        //RunMilp();
+        // 1. Сначала сгенерируйте новый датасет в Кельвинах и обучите модель с нуля (удалив старые deltaT_5.csv и папку deltaT_5_NN1):
         DataMilp data = GetTestMilpData();
         CreateRandomDataset(data, 1_000_000, CSV);
         RunNeuralNetwork1();
-        /*RunNeuralNetwork2();*/
-        /*RunNeuralNetwork3_1();
-        RunNeuralNetwork3_2();*/
-        Shutdown();
+
+        // 2. Затем запустите сравнение в MILP:
+        RunMilp();
+        //Shutdown();
 
 
     }
@@ -168,40 +167,38 @@ bool notifyEveryItem = false)
         double delTij = 5;//NextDouble(rng, 2.0, 25.0);
 
         // 2. Коэффициенты теплоотдачи [кВт/(м2·К)] и стоимостные параметры
-        double cfi = NextDouble(rng, 0.2, 5.0);     // input[0]
-        double cfj = NextDouble(rng, 0.2, 5.0);     // input[1]
-        double cfuc = NextDouble(rng, 0.2, 5.0);    // input[2]
-        double cfuh = NextDouble(rng, 0.2, 5.0);    // input[3]
-        double cGamma = NextDouble(rng, 0.9, 0.99);  // input[4] (показатель степени площади)
-        double ca = NextDouble(rng, 300.0, 2500.0); // input[5] (стоимостной коэфф. теплообменника)
-        double ccu = NextDouble(rng, 1.0, 80.0);    // input[6] (стоимость холодной утилиты)
-        double chu = NextDouble(rng, 80.0, 350.0);  // input[7] (стоимость горячей утилиты)
+        double cfi = NextDouble(rng, 0.2, 5.0);       // input[0]
+        double cfj = NextDouble(rng, 0.2, 5.0);       // input[1]
+        double cfuc = NextDouble(rng, 0.2, 5.0);      // input[2]
+        double cfuh = NextDouble(rng, 0.2, 5.0);      // input[3]
+        double cGamma = NextDouble(rng, 0.55, 0.99);  // input[4] (покрывает CGamma = 0.65)
+        double ca = NextDouble(rng, 250.0, 2500.0);   // input[5] (покрывает CostCoeff = 380)
+        double ccu = NextDouble(rng, 1.0, 100.0);     // input[6] (покрывает Ccu = 10)
+        double chu = NextDouble(rng, 50.0, 350.0);    // input[7] (покрывает Chu = 100)
 
-        // 3. Границы температур с учётом ограничений R2, C2 и возможности рекуперации
-        // Ограничение C2: Thout >= Tcuin + delTij
-        double minAllowedThout = templateCooler.TemperatureIn + delTij + 0.5;
-        // Ограничение R2: Tcout <= Thuin - delTij
-        double maxAllowedTcout = templateHeater.TemperatureIn - delTij - 0.5;
+        // 2. Границы температур в Кельвинах с учётом ограничений R2, C2 и возможности рекуперации
+        double minAllowedThout = templateCooler.TemperatureIn + delTij + 0.1; // >= 308.1 K
+        double maxAllowedTcout = templateHeater.TemperatureIn - delTij - 0.1; // <= 621.9 K
 
-        // Холодный поток: Tcin < Tcout (начинаем от условного минимума не ниже 10 °C / 283 K)
-        double minPossibleTcin = Math.Max(10.0, templateCooler.TemperatureIn - 40.0);
-        double maxPossibleTcin = maxAllowedTcout - 10.0;
+        double minPossibleTcin = Math.Max(275.0, templateCooler.TemperatureIn - 20.0); // от 283 K
+        double maxPossibleTcin = maxAllowedTcout - 5.0;
         double tcin = NextDouble(rng, minPossibleTcin, maxPossibleTcin);
-        double tcout = NextDouble(rng, tcin + 5.0, maxAllowedTcout);
+        double tcout = NextDouble(rng, tcin + 1.0, maxAllowedTcout);
 
-        // Горячий поток: Thin > Thout, причём Thin > Tcin + delTij (для рекуперации)
-        double thout = NextDouble(rng, minAllowedThout, Math.Max(minAllowedThout + 5.0, maxAllowedTcout));
-        double minAllowedThin = Math.Max(thout + 5.0, tcin + delTij + 2.0);
-        double maxAllowedThin = Math.Max(minAllowedThin + 10.0, templateHeater.TemperatureIn + 50.0);
+        double thout = NextDouble(rng, minAllowedThout, Math.Max(minAllowedThout + 1.0, maxAllowedTcout));
+        double minAllowedThin = Math.Max(thout + 1.0, tcin + delTij + 0.5);
+        double maxAllowedThin = Math.Max(minAllowedThin + 5.0, templateHeater.TemperatureIn + 20.0);
         double thin = NextDouble(rng, minAllowedThin, maxAllowedThin);
 
-        // 4. Потоковые теплоёмкости FCP [кВт/К] и согласованные тепловые нагрузки Q [кВт]
-        double fcph = NextDouble(rng, 0.1, 10.0);
-        double fcpc = NextDouble(rng, 0.1, 10.0);
+        // 3. Логарифмическое сэмплирование FCP, чтобы покрыть и малые потоки, и изотермические (dT = 1 K, Q = 33020 кВт)
+        double fcph = NextLogDouble(rng, 0.05, 40000.0);
+        double fcpc = NextLogDouble(rng, 0.05, 40000.0);
 
-        // Строгое соблюдение теплового баланса Q = FCP * |Tin - Tout|
-        double qh = fcph * (thin - thout);
-        double qc = fcpc * (tcout - tcin);
+        double maxQh = Math.Min(45000.0, fcph * (thin - thout));
+        double maxQc = Math.Min(45000.0, fcpc * (tcout - tcin));
+
+        double qh = maxQh * NextDouble(rng, 0.1, 1.0);
+        double qc = maxQc * NextDouble(rng, 0.1, 1.0);
 
         double[] input =
         [
@@ -285,7 +282,12 @@ bool notifyEveryItem = false)
         if (result.Exitflag is not ExitflagType.Success) result.SumEbst = double.NaN;
         return (input, [result.XEbst![0], result.SumEbst/*, (int)result.Exitflag*/]);
     }
-
+    private static double NextLogDouble(Random rng, double min, double max)
+    {
+        double logMin = Math.Log(min);
+        double logMax = Math.Log(max);
+        return Math.Exp(logMin + rng.NextDouble() * (logMax - logMin));
+    }
     private static double NextDouble(Random rng, double min, double max)
         => min >= max ? min : min + rng.NextDouble() * (max - min);
 
@@ -407,61 +409,6 @@ bool notifyEveryItem = false)
             .Build();
 
         TryContinueTrain(model, trainData, 80, 2048);
-        Test(testData, model, INPUT_NAMES, OUTPUT_NAMES);
-    }
-    private static void RunNeuralNetwork2()
-    {
-        const string MODEL_NAME = "deltaT_5_NN2";
-        Logger.Set(MODEL_NAME);
-        Message.Log("Больше размер модели, эпох, батчей. Минимальный learningRate");
-        (Dataset trainData, Dataset testData) = LoadDataset(CSV, INPUT_NAMES.Length, OUTPUT_NAMES.Length);
-        NeuralNetModel model = new ModelBuilder(inputSize: INPUT_NAMES.Length, MODEL_NAME)
-            .WithSeed(42)
-            .WithExecutionDevice(ExecutionDevice.CpuAndGpu)
-            .AddMishLayer(256)
-            .AddSwishLayer(256)
-            .AddSwishLayer(128)
-            .AddSwishLayer(64)
-            .AddLinearOutput(OUTPUT_NAMES.Length)
-            .Build();
-
-        TryContinueTrain(model, trainData, 200, 4096);
-        Test(testData, model, INPUT_NAMES, OUTPUT_NAMES);
-    }
-    private static void RunNeuralNetwork3_1()
-    {
-        const string MODEL_NAME = "deltaT_5_NN3_1";
-        Logger.Set(MODEL_NAME);
-        Message.Log("Разделить обучение на две независимые модели. Часть 1");
-        (Dataset trainData, Dataset testData) = LoadDataset(CSV, INPUT_NAMES.Length, 1);
-        NeuralNetModel model = new ModelBuilder(inputSize: INPUT_NAMES.Length, MODEL_NAME)
-            .WithSeed(42)
-            .WithExecutionDevice(ExecutionDevice.CpuAndGpu)
-            .AddMishLayer(128)
-            .AddSwishLayer(128)
-            .AddSwishLayer(64)
-            .AddLinearOutput(OUTPUT_NAMES.Length)
-            .Build();
-
-        TryContinueTrain(model, trainData, 100, 2048);
-        Test(testData, model, INPUT_NAMES, OUTPUT_NAMES);
-    }
-    private static void RunNeuralNetwork3_2()
-    {
-        const string MODEL_NAME = "deltaT_5_NN3_2";
-        Logger.Set(MODEL_NAME);
-        Message.Log("Разделить обучение на две независимые модели. Часть 2");
-        (Dataset trainData, Dataset testData) = LoadDataset(CSV, INPUT_NAMES.Length, 1, 1);
-        NeuralNetModel model = new ModelBuilder(inputSize: INPUT_NAMES.Length, MODEL_NAME)
-            .WithSeed(42)
-            .WithExecutionDevice(ExecutionDevice.CpuAndGpu)
-            .AddMishLayer(128)
-            .AddSwishLayer(128)
-            .AddSwishLayer(64)
-            .AddLinearOutput(OUTPUT_NAMES.Length)
-            .Build();
-
-        TryContinueTrain(model, trainData, 100, 2048);
         Test(testData, model, INPUT_NAMES, OUTPUT_NAMES);
     }
 }

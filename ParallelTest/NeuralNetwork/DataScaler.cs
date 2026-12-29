@@ -11,10 +11,11 @@ namespace NeuralNetwork
 
     public class DataScaler
     {
-        private const string FILE_MAGIC = "NNSCALE1";
+        private const string FILE_MAGIC = "NNSCALE2";
 
         public ScalingMode Mode { get; }
         public int FeatureCount { get; }
+        public bool[] LogFeatures { get; }
 
         public double[] MinValues { get; }
         public double[] MaxValues { get; }
@@ -23,19 +24,35 @@ namespace NeuralNetwork
 
         public bool IsFitted { get; private set; }
 
-        public DataScaler(int featureCount, ScalingMode mode = ScalingMode.MinMaxMinusOneToOne)
+        public DataScaler(int featureCount, ScalingMode mode = ScalingMode.MinMaxMinusOneToOne, int[]? logFeatureIndices = null)
         {
             if (featureCount <= 0)
                 throw new ArgumentOutOfRangeException(nameof(featureCount), "Feature count must be positive.");
 
             FeatureCount = featureCount;
             Mode = mode;
+            LogFeatures = new bool[featureCount];
+
+            if (logFeatureIndices != null)
+            {
+                foreach (int idx in logFeatureIndices)
+                {
+                    if (idx >= 0 && idx < featureCount)
+                        LogFeatures[idx] = true;
+                }
+            }
 
             MinValues = new double[featureCount];
             MaxValues = new double[featureCount];
             MeanValues = new double[featureCount];
             StdValues = new double[featureCount];
         }
+
+        private double PreProcess(double val, int f)
+            => LogFeatures[f] ? Math.Log(Math.Max(0.0, val) + 1.0) : val;
+
+        private double PostProcess(double val, int f)
+            => LogFeatures[f] ? Math.Max(0.0, Math.Exp(val) - 1.0) : val;
 
         public void Fit(double[][] data)
         {
@@ -60,7 +77,7 @@ namespace NeuralNetwork
 
                 for (int f = 0; f < FeatureCount; f++)
                 {
-                    double val = row[f];
+                    double val = PreProcess(row[f], f);
                     if (val < MinValues[f]) MinValues[f] = val;
                     if (val > MaxValues[f]) MaxValues[f] = val;
                     MeanValues[f] += val;
@@ -68,26 +85,38 @@ namespace NeuralNetwork
             }
 
             for (int f = 0; f < FeatureCount; f++)
-            {
                 MeanValues[f] /= sampleCount;
-            }
 
             for (int i = 0; i < sampleCount; i++)
             {
                 double[] row = data[i];
                 for (int f = 0; f < FeatureCount; f++)
                 {
-                    double diff = row[f] - MeanValues[f];
+                    double diff = PreProcess(row[f], f) - MeanValues[f];
                     StdValues[f] += diff * diff;
                 }
             }
 
             for (int f = 0; f < FeatureCount; f++)
-            {
                 StdValues[f] = Math.Sqrt(StdValues[f] / sampleCount);
-            }
 
             IsFitted = true;
+        }
+
+        public bool IsInBounds(double[] rawSample, double toleranceRatio = 0.02)
+        {
+            EnsureFitted();
+            if (rawSample == null || rawSample.Length != FeatureCount)
+                return false;
+
+            for (int f = 0; f < FeatureCount; f++)
+            {
+                double val = PreProcess(rawSample[f], f);
+                double margin = (MaxValues[f] - MinValues[f]) * toleranceRatio;
+                if (val < MinValues[f] - margin || val > MaxValues[f] + margin)
+                    return false;
+            }
+            return true;
         }
 
         public double[] Transform(double[] sample)
@@ -100,26 +129,26 @@ namespace NeuralNetwork
 
             for (int f = 0; f < FeatureCount; f++)
             {
-                double val = sample[f];
+                double val = PreProcess(sample[f], f);
                 switch (Mode)
                 {
                     case ScalingMode.MinMaxZeroToOne:
-                    {
-                        double range = MaxValues[f] - MinValues[f];
-                        result[f] = Math.Abs(range) < 1e-12 ? 0.0 : (val - MinValues[f]) / range;
-                        break;
-                    }
+                        {
+                            double range = MaxValues[f] - MinValues[f];
+                            result[f] = Math.Abs(range) < 1e-12 ? 0.0 : (val - MinValues[f]) / range;
+                            break;
+                        }
                     case ScalingMode.MinMaxMinusOneToOne:
-                    {
-                        double range = MaxValues[f] - MinValues[f];
-                        result[f] = Math.Abs(range) < 1e-12 ? 0.0 : 2.0 * (val - MinValues[f]) / range - 1.0;
-                        break;
-                    }
+                        {
+                            double range = MaxValues[f] - MinValues[f];
+                            result[f] = Math.Abs(range) < 1e-12 ? 0.0 : 2.0 * (val - MinValues[f]) / range - 1.0;
+                            break;
+                        }
                     case ScalingMode.StandardZScore:
-                    {
-                        result[f] = StdValues[f] < 1e-12 ? 0.0 : (val - MeanValues[f]) / StdValues[f];
-                        break;
-                    }
+                        {
+                            result[f] = StdValues[f] < 1e-12 ? 0.0 : (val - MeanValues[f]) / StdValues[f];
+                            break;
+                        }
                     default:
                         throw new ArgumentOutOfRangeException();
                 }
@@ -131,12 +160,9 @@ namespace NeuralNetwork
         public double[][] Transform(double[][] data)
         {
             if (data == null) throw new ArgumentNullException(nameof(data));
-
             double[][] result = new double[data.Length][];
             for (int i = 0; i < data.Length; i++)
-            {
                 result[i] = Transform(data[i]);
-            }
             return result;
         }
 
@@ -156,29 +182,31 @@ namespace NeuralNetwork
 
             for (int f = 0; f < FeatureCount; f++)
             {
+                double unscaled;
                 double val = scaledSample[f];
                 switch (Mode)
                 {
                     case ScalingMode.MinMaxZeroToOne:
-                    {
-                        double range = MaxValues[f] - MinValues[f];
-                        result[f] = val * range + MinValues[f];
-                        break;
-                    }
+                        {
+                            double range = MaxValues[f] - MinValues[f];
+                            unscaled = val * range + MinValues[f];
+                            break;
+                        }
                     case ScalingMode.MinMaxMinusOneToOne:
-                    {
-                        double range = MaxValues[f] - MinValues[f];
-                        result[f] = ((val + 1.0) * 0.5) * range + MinValues[f];
-                        break;
-                    }
+                        {
+                            double range = MaxValues[f] - MinValues[f];
+                            unscaled = ((val + 1.0) * 0.5) * range + MinValues[f];
+                            break;
+                        }
                     case ScalingMode.StandardZScore:
-                    {
-                        result[f] = val * StdValues[f] + MeanValues[f];
-                        break;
-                    }
+                        {
+                            unscaled = val * StdValues[f] + MeanValues[f];
+                            break;
+                        }
                     default:
                         throw new ArgumentOutOfRangeException();
                 }
+                result[f] = PostProcess(unscaled, f);
             }
 
             return result;
@@ -187,12 +215,9 @@ namespace NeuralNetwork
         public double[][] InverseTransform(double[][] scaledData)
         {
             if (scaledData == null) throw new ArgumentNullException(nameof(scaledData));
-
             double[][] result = new double[scaledData.Length][];
             for (int i = 0; i < scaledData.Length; i++)
-            {
                 result[i] = InverseTransform(scaledData[i]);
-            }
             return result;
         }
 
@@ -202,6 +227,10 @@ namespace NeuralNetwork
             if (string.IsNullOrWhiteSpace(filePath))
                 throw new ArgumentException("File path cannot be empty.", nameof(filePath));
 
+            string? dir = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+
             using FileStream fs = new(filePath, FileMode.Create, FileAccess.Write, FileShare.None);
             using BinaryWriter writer = new(fs, Encoding.UTF8);
             writer.Write(FILE_MAGIC);
@@ -210,6 +239,7 @@ namespace NeuralNetwork
 
             for (int f = 0; f < FeatureCount; f++)
             {
+                writer.Write(LogFeatures[f]);
                 writer.Write(MinValues[f]);
                 writer.Write(MaxValues[f]);
                 writer.Write(MeanValues[f]);
@@ -226,7 +256,7 @@ namespace NeuralNetwork
             using BinaryReader reader = new(fs, Encoding.UTF8);
             string magic = reader.ReadString();
             if (magic != FILE_MAGIC)
-                throw new InvalidDataException("Invalid DataScaler file format.");
+                throw new InvalidDataException("Invalid DataScaler file format (expected NNSCALE2).");
 
             int featureCount = reader.ReadInt32();
             ScalingMode mode = (ScalingMode)reader.ReadInt32();
@@ -234,6 +264,7 @@ namespace NeuralNetwork
             DataScaler scaler = new(featureCount, mode);
             for (int f = 0; f < featureCount; f++)
             {
+                scaler.LogFeatures[f] = reader.ReadBoolean();
                 scaler.MinValues[f] = reader.ReadDouble();
                 scaler.MaxValues[f] = reader.ReadDouble();
                 scaler.MeanValues[f] = reader.ReadDouble();

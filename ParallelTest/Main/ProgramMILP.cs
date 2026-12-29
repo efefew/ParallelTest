@@ -32,8 +32,11 @@ internal static partial class Program
         //Message.Normal(Milp.Run(data).ToString(CultureInfo.InvariantCulture));
         //Message.Normal(Milp.RunParallelHenCpu(data).ToString(CultureInfo.InvariantCulture));
 
-        (_model, _inScale, _outScale) = Load("r2");
-        Tests.CompareTestTimes(5, RunParallelHenCpu, RunHen, RunNeuralNetwork, RunParallelCpuNeuralNetwork);
+        (_model, _inScale, _outScale) = Load("deltaT_5_NN1");
+        Message.Normal(Milp.RunParallelHenCpu(data).ToString(CultureInfo.InvariantCulture));
+        Message.Normal(Milp.RunParallelCpuNeuralNetwork(data, _model, _inScale, _outScale).ToString(CultureInfo.InvariantCulture));
+
+        // Tests.CompareTestTimes(5, RunParallelHenCpu, RunHen, RunNeuralNetwork, RunParallelCpuNeuralNetwork);
 
         return;
         void RunNeuralNetwork() => Milp.RunNeuralNetwork(data, _model, _inScale, _outScale);

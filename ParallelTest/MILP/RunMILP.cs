@@ -460,7 +460,7 @@ internal static partial class Milp
             cooler.Cost, heater.Cost,
             coldPoint.TemperatureIn, hotPoint.TemperatureIn,
             hotPoint.TemperatureOut, hotPoint.HeatLoad, coldPoint.HeatLoad, coldPoint.TemperatureOut,
-            hotPoint.HeatCapacity, coldPoint.HeatCapacity, data.Ebst.MinDeltaT
+            hotPoint.HeatCapacity, coldPoint.HeatCapacity/*, data.Ebst.MinDeltaT*/
         ];
         double[] output = Program.Run(input, model, inScaler, outScaler);
         return output[1];

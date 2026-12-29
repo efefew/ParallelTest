@@ -1,6 +1,6 @@
-﻿using System.Globalization;
-using Excel;
+﻿using Excel;
 using NeuralNetwork;
+using System.Globalization;
 
 internal static partial class Program
 {
@@ -44,7 +44,7 @@ internal static partial class Program
 
         (Dataset trainData,Dataset testData) = allData.ShuffleAndSplit(testRatio: 0.2, seed: 42);
         Message.Normal($"Загружено примеров: всего={allData.SampleCount}, train={trainData.SampleCount}, test={testData.SampleCount}");
-        return (trainData, trainData);
+        return (trainData, testData);
     }
     public static double[] Run(double[] input, NeuralNetModel model, DataScaler inScaler, DataScaler outScaler)
     {
@@ -168,18 +168,23 @@ internal static partial class Program
         }
         return string.Join(", ", parts);
     }
-    private static  (double[][] scaledInputs, double[][] scaledTargets) GetDataScalers(double[][] inputs, double[][] targets, NeuralNetModel model, ScalingMode inputMode = ScalingMode.MinMaxMinusOneToOne, ScalingMode outputMode = ScalingMode.MinMaxZeroToOne)
+    private static  (double[][] scaledInputs, double[][] scaledTargets) GetDataScalers(
+        double[][] inputs,
+        double[][] targets,
+        NeuralNetModel model,
+        ScalingMode inputMode = ScalingMode.MinMaxMinusOneToOne,
+        ScalingMode outputMode = ScalingMode.StandardZScore)
     {
         int countInput = inputs[0].Length;
         int countOutput = targets[0].Length;
         DataScaler inputScaler = new(featureCount: countInput, inputMode);
-        DataScaler targetScaler = new(featureCount: countOutput, outputMode);
+        DataScaler outputScaler = new(featureCount: countOutput, outputMode);
 
         double[][] scaledInputs = inputScaler.FitTransform(inputs);
-        double[][] scaledTargets = targetScaler.FitTransform(targets);
+        double[][] scaledOutput = outputScaler.FitTransform(targets);
         inputScaler.Save($@".\{model.Name}\input_{model.Name}.bin");
-        targetScaler.Save($@".\{model.Name}\target_{model.Name}.bin");
-        return (scaledInputs, scaledTargets);
+        outputScaler.Save($@".\{model.Name}\target_{model.Name}.bin");
+        return (scaledInputs, scaledOutput);
     }
     private static void TryContinueTrain(NeuralNetModel model, Dataset data, int totalEpochs, int batchSize, double learningRate = 0.002, double minLearningRate = 0.00001, OptimizerType optimizerType = OptimizerType.Adam)
     {
@@ -197,13 +202,15 @@ internal static partial class Program
     private static void ContinueTrain(string modelName, Dataset data, int totalEpochs, int batchSize, double learningRate = 0.002, double minLearningRate = 0.00001, OptimizerType optimizerType = OptimizerType.Adam)
     {
         NeuralNetModel model = LoadModelOnly(modelName);
-        (double[][] scaledInputs, double[][] scaledTargets) = GetDataScalers(data.Inputs, data.Targets, model);
+        (DataScaler inScaler, DataScaler outScaler) = Load(model);
+        double[][] scaledInputs = inScaler.FitTransform(data.Inputs);
+        double[][] scaledOutput = outScaler.FitTransform(data.Targets);
         ModelCheckpoint checkpoint = new(model);
         using (ConsoleProgressBar trainProgress = new("Обучение модели"))
         {
             model.Fit(
                 inputs: scaledInputs,
-                targets: scaledTargets,
+                targets: scaledOutput,
                 epochs: totalEpochs,
                 learningRate: learningRate,
                 batchSize: batchSize,
