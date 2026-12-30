@@ -10,12 +10,12 @@ internal static partial class Program
     public static void Main()
     {
         // 1. Сначала сгенерируйте новый датасет в Кельвинах и обучите модель с нуля (удалив старые deltaT_5.csv и папку deltaT_5_NN1):
-        //DataMilp data = GetTestMilpData();
-        //CreateRandomDataset(data, 1_000_000, CSV);
+        DataMilp data = GetTestMilpData();
+        CreateRandomDataset(data, 1_000_000, CSV);
         //RunNeuralNetwork1();
 
         // 2. Затем запустите сравнение в MILP:
-        RunMilp();
+        //RunMilp();
         //Shutdown();
     }
 
@@ -101,23 +101,79 @@ internal static partial class Program
         Action<int, int>? onProgress,
         bool notifyEveryItem = false)
     {
-        double[][] inputs = new double[count][];
-        double[][] outputs = new double[count][];
-        int completed = 0;
+        List<double[]> validInputs = new(count);
+        List<double[]> validOutputs = new(count);
 
-        Parallel.For(0, count, i =>
+        int totalGenerated = 0;
+        int batchSeedOffset = 0;
+
+        while (validInputs.Count < count)
         {
-            Random localRng = new(HashCode.Combine(42, i));
-            (inputs[i], outputs[i]) = GetRandomData(data, localRng);
-            if (onProgress != null)
-            {
-                int current = Interlocked.Increment(ref completed);
-                if (notifyEveryItem || (current & 0x3FF) == 0 || current == count)
-                    onProgress(current, count);
-            }
-        });
+            int remaining = count - validInputs.Count;
+            // Генерируем с небольшим запасом, если часть строк отбраковывается, но не больше remaining
+            int batchSize = totalGenerated == 0 ? count : remaining;
 
-        (List<double[]> validInputs, List<double[]> validOutputs) = RemoveNotValid(count, inputs, outputs);
+            double[][] batchInputs = new double[batchSize][];
+            double[][] batchOutputs = new double[batchSize][];
+
+            int currentValidBase = validInputs.Count;
+            int batchValidAdded = 0;
+
+            Parallel.For(0, batchSize, i =>
+            {
+                // Детерминированный сид для каждого сгенерированного примера
+                int sampleIndex = batchSeedOffset + i;
+                Random localRng = new(HashCode.Combine(42, sampleIndex));
+                (batchInputs[i], batchOutputs[i]) = GetRandomData(data, localRng);
+
+                // Проверяем валидность сразу для точного прогресс-бара
+                bool isValid = true;
+                double[] outRow = batchOutputs[i];
+                for (int j = 0; j < outRow.Length; j++)
+                {
+                    if (!double.IsFinite(outRow[j]))
+                    {
+                        isValid = false;
+                        break;
+                    }
+                }
+
+                if (isValid && onProgress != null)
+                {
+                    int added = Interlocked.Increment(ref batchValidAdded);
+                    int currentTotalValid = Math.Min(count, currentValidBase + added);
+                    if (notifyEveryItem || (currentTotalValid & 0x3FF) == 0 || currentTotalValid == count)
+                        onProgress(currentTotalValid, count);
+                }
+            });
+
+            totalGenerated += batchSize;
+            batchSeedOffset += batchSize;
+
+            for (int i = 0; i < batchSize && validInputs.Count < count; i++)
+            {
+                double[] outRow = batchOutputs[i];
+                bool valid = true;
+                for (int j = 0; j < outRow.Length; j++)
+                {
+                    if (!double.IsFinite(outRow[j]))
+                    {
+                        valid = false;
+                        break;
+                    }
+                }
+
+                if (valid)
+                {
+                    validInputs.Add(batchInputs[i]);
+                    validOutputs.Add(outRow);
+                }
+            }
+        }
+
+        double validPercent = totalGenerated > 0 ? (validInputs.Count * 100.0) / totalGenerated : 0.0;
+        Message.Normal($"Собрано ровно {validInputs.Count} валидных примеров из {totalGenerated} попыток ({validPercent:F2}%)");
+
         return new Dataset([.. validInputs], [.. validOutputs], INPUT_NAMES.Length, OUTPUT_NAMES.Length);
     }
 
